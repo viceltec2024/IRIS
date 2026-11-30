@@ -41,6 +41,7 @@ type ProjectSummary = {
 
 type JiraPayload = {
   status?: "ready" | "pending" | "not_linked" | "denied" | "error";
+  keptNewerSync?: boolean;
   error?: string;
   message?: string;
   connection?: { siteUrl?: string; projectKeys?: string[]; missing?: string[]; invalid?: string[]; warnings?: string[] };
@@ -109,7 +110,9 @@ export default function IrisJiraPanel({ language }: { language: Language }) {
         return;
       }
       setPayload(data);
-      setNotice(es ? "Sincronizado con Jira (solo lectura)." : "Synced with Jira (read-only).");
+      setNotice(data.keptNewerSync
+        ? (es ? "Otra sincronización más reciente terminó antes; se muestran sus datos." : "A more recent sync finished first; showing its data.")
+        : (es ? "Sincronizado con Jira (solo lectura)." : "Synced with Jira (read-only)."));
     } catch {
       setNotice(es ? "No se pudo contactar con IRIS." : "Could not reach IRIS.");
     } finally {

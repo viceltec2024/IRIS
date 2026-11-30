@@ -199,8 +199,8 @@ test("configuración incompleta: pending, sin llamadas a Jira y sin inventar val
   assert.deepEqual(view.body.connection.missing.sort(), ["JIRA_API_TOKEN", "JIRA_PROJECT_ALLOWLIST"], "el OWNER de la organización vinculada ve los nombres pendientes");
   const noOrg = makeHarness({ env: { ...ENV, JIRA_ORG_ID: "" } });
   const anyOwner = await getJiraDashboardView(noOrg.deps, actor("OWNER"));
-  assert.equal(anyOwner.body.status, "pending");
-  assert.equal(anyOwner.body.connection.missing, undefined, "sin vinculación, ningún cliente ve la configuración de la plataforma");
+  assert.equal(anyOwner.body.status, "not_linked", "sin JIRA_ORG_ID válido nadie está vinculado");
+  assert.equal(anyOwner.body.connection, undefined, "sin vinculación, ningún cliente ve la configuración de la plataforma");
   const sync = await syncJiraForOrg(h.deps, actor("OWNER"));
   assert.equal(sync.httpStatus, 409);
   assert.equal(h.requests.length, 0);

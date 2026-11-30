@@ -175,7 +175,8 @@ function pendingBody(config: Extract<JiraConfigResult, { status: "pending" }>, a
  */
 function linkState(config: JiraConfigResult, actor: JiraActor): "ready" | "pending" | "not_linked" {
   if (config.status === "ready") return config.config.organizationId === actor.organizationId ? "ready" : "not_linked";
-  if (config.organizationId && config.organizationId !== actor.organizationId) return "not_linked";
+  // Sin JIRA_ORG_ID válido no hay organización vinculada: nadie ve "pendiente".
+  if (!config.organizationId || config.organizationId !== actor.organizationId) return "not_linked";
   return "pending";
 }
 
@@ -263,7 +264,10 @@ export async function syncJiraForOrg(deps: JiraServiceDeps, actor: JiraActor, la
   };
   const serialized = JSON.stringify(cache);
   try {
-    assertNoJiraSecrets(serialized, secrets, "cache");
+    // Se comprueba lo que viene de Jira (incidencias). syncedBy es el propio
+    // usuario de IRIS: puede coincidir con el correo de la cuenta de servicio
+    // y no es un dato filtrado desde Jira.
+    assertNoJiraSecrets(JSON.stringify(cache.issues), secrets, "cache");
   } catch {
     // Última barrera: nunca se guarda una caché con material secreto. Se
     // audita y se responde de forma controlada (sin 500 genérico).
@@ -293,7 +297,7 @@ export async function syncJiraForOrg(deps: JiraServiceDeps, actor: JiraActor, la
     const stored = parseJiraCache(current.value, actor.organizationId, config.config.projectKeys, config.config.siteUrl);
     if (stored && stored.syncedAt >= cache.syncedAt) {
       await audit(actor, "JIRA_SYNC", "DENIED", { reason: "cache_conflict", kept: "newer_stored" });
-      return finalize({ httpStatus: 200, body: dashboardBody({ config, actor, cache: stored, now, language }) }, secrets);
+      return finalize({ httpStatus: 200, body: { ...dashboardBody({ config, actor, cache: stored, now, language }), keptNewerSync: true } }, secrets);
     }
     expected = current.updatedAt;
   }
@@ -344,14 +348,16 @@ export async function handleJiraPostAction(
   const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
   const language: "es" | "en" = body.language === "en" ? "en" : "es";
 
-  if (isJiraWriteAction(action)) {
+  // Toda acción distinta de "sync" se trata como escritura denegada y auditada
+  // (también las que no están en la lista: move, bulk_delete, set_status…).
+  if (action && action !== "sync") {
     if (!(await rateLimit(`iris-jira:write-denied:${actor.email}`, 10, 60 * 1000))) {
       if (await rateLimit(`iris-jira:write-denied-audit:${actor.email}`, 1, 60 * 1000)) {
         await deps.audit(actor.email, "JIRA_WRITE_DENIED", RESOURCE, "DENIED", { phase: JIRA_PHASE, reason: "rate_limited" }, actor.organizationId);
       }
       return { httpStatus: 429, body: { error: "Demasiadas solicitudes. Espera un minuto.", writeEnabled: false }, headers: { "Retry-After": "60" } };
     }
-    return denyJiraWrite(deps, actor, action, language);
+    return denyJiraWrite(deps, actor, isJiraWriteAction(action) ? action : `unknown:${action}`, language);
   }
   if (action !== "sync") return { httpStatus: 400, body: { error: "Acción no soportada." } };
 

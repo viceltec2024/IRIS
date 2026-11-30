@@ -76,8 +76,13 @@ export async function GET(request: Request) {
     return Response.json({ error: "Demasiadas consultas. Espera un momento." }, { status: 429, headers: { "Retry-After": "60" } });
   }
   const language = languageFrom(new URL(request.url).searchParams.get("language"));
-  const result = await getJiraDashboardView(serviceDeps(), actor, language);
-  return Response.json(result.body, { status: result.httpStatus, headers: { "Cache-Control": "no-store" } });
+  try {
+    const result = await getJiraDashboardView(serviceDeps(), actor, language);
+    return Response.json(result.body, { status: result.httpStatus, headers: { "Cache-Control": "no-store" } });
+  } catch {
+    await logAudit(actor.email, "JIRA_DASHBOARD_VIEWED", "jira_integration", "DENIED", { reason: "unexpected_error" }, actor.organizationId).catch(() => undefined);
+    return Response.json({ status: "error", error: "No se pudo cargar Project Management." }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {

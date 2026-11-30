@@ -67,9 +67,9 @@ export const JIRA_MAX_PAGES = 20;
 export function retryAfterMs(header: string | null, now = Date.now()) {
   const raw = String(header || "").trim();
   if (!raw) return 1_000;
-  if (/^\d+$/.test(raw)) {
-    const seconds = Number.parseInt(raw, 10);
-    return seconds > 0 ? Math.min(seconds * 1_000, MAX_RETRY_WAIT_MS) : 1_000;
+  if (/^\d+(\.\d+)?$/.test(raw)) {
+    const seconds = Number.parseFloat(raw);
+    return seconds > 0 ? Math.min(Math.round(seconds * 1_000), MAX_RETRY_WAIT_MS) : 1_000;
   }
   const at = Date.parse(raw);
   if (!Number.isFinite(at)) return 1_000;
@@ -115,9 +115,16 @@ export function createJiraReadClient(input: {
           continue;
         }
         if (!response.ok) throw new JiraRequestError(classifyJiraStatus(response.status), response.status);
+        // La lectura del cuerpo compite con el temporizador aunque el runtime
+        // no respete la señal de aborto durante json().
+        const aborted = new Promise<never>((_, reject) => {
+          if (controller.signal.aborted) reject(new JiraRequestError("timeout"));
+          controller.signal.addEventListener("abort", () => reject(new JiraRequestError("timeout")), { once: true });
+        });
         try {
-          return await response.json();
-        } catch {
+          return await Promise.race([response.json(), aborted]);
+        } catch (error) {
+          if (error instanceof JiraRequestError) throw error;
           throw new JiraRequestError(controller.signal.aborted ? "timeout" : "invalid_response", response.status);
         }
       } finally {

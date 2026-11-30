@@ -50,7 +50,12 @@ export type CoordinatorSnapshot = {
 const PROJECT_WORD_RE = /\b(proyectos?|projects?)\b/i;
 const PROJECT_STATUS_RE = /\b(estado|status|progreso|progress|avance|atrasad[oa]s?|overdue|vencid[oa]s?|bugs?|sprints?|backlog)\b/i;
 
+// Peticiones de redacción, traducción, resumen o definición siguen siendo
+// "ask" (necesitan proveedor de texto) aunque mencionen proyectos o Jira.
+const WRITING_OR_GENERAL_RE = /\b(draft|write|translate|summari[sz]e|redact\w*|escrib\w*|traduc\w*|resum\w*|qu[eé] es|what is)\b/i;
+
 export function isProjectStatusQuestion(text: string) {
+  if (WRITING_OR_GENERAL_RE.test(text)) return false;
   if (/\bjira\b/i.test(text)) return true;
   return PROJECT_WORD_RE.test(text) && PROJECT_STATUS_RE.test(text);
 }

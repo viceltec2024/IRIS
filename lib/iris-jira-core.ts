@@ -339,12 +339,21 @@ const ATLASSIAN_TOKEN_RE = /\bAT[A-Z]TT[A-Za-z0-9_\-=+/]{16,}/g;
 // Solo coincide con un esquema seguido de un valor con forma de credencial
 // (20+ caracteres de alfabeto base64/token que incluyan al menos un dígito o
 // +/=). Palabras comunes ("Basic configuration", "Bearer authentication") no.
-const AUTH_HEADER_RE = /\b(Basic|Bearer)\s+(?=[A-Za-z0-9._~+/=-]{20,})(?=[A-Za-z._~-]*[0-9+/=])[A-Za-z0-9._~+/=-]{20,}/g;
+const AUTH_HEADER_RE = /\b(Basic|Bearer)(?:\s+|\s*:\s*|\\n)(?=[A-Za-z0-9._~+/=-]{20,})(?=[A-Za-z._~-]*[0-9+/=])[A-Za-z0-9._~+/=-]{20,}/gi;
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Los correos se comparan sin distinguir mayúsculas; los tokens, exactamente. */
+function secretPattern(secret: string) {
+  return new RegExp(escapeRegExp(secret), secret.includes("@") ? "gi" : "g");
+}
 
 export function redactJiraSecrets(value: string, secrets: readonly string[] = []) {
   let next = String(value ?? "");
   for (const secret of secrets) {
-    if (secret && secret.length >= 6) next = next.split(secret).join("[REDACTED]");
+    if (secret && secret.length >= 6) next = next.replace(secretPattern(secret), "[REDACTED]");
   }
   ATLASSIAN_TOKEN_RE.lastIndex = 0;
   next = next.replace(ATLASSIAN_TOKEN_RE, "[REDACTED]");
@@ -354,7 +363,7 @@ export function redactJiraSecrets(value: string, secrets: readonly string[] = []
 }
 
 export function containsJiraSecret(blob: string, secrets: readonly string[] = []) {
-  if (secrets.some(secret => secret && secret.length >= 6 && blob.includes(secret))) return true;
+  if (secrets.some(secret => secret && secret.length >= 6 && secretPattern(secret).test(blob))) return true;
   ATLASSIAN_TOKEN_RE.lastIndex = 0;
   if (ATLASSIAN_TOKEN_RE.test(blob)) return true;
   AUTH_HEADER_RE.lastIndex = 0;
@@ -371,14 +380,16 @@ export const GUARDIAN_HELD_TEXT = "[Texto retenido por Guardian]";
 
 export function sanitizeJiraText(value: unknown, maxLength = 300, secrets: readonly string[] = []): { text: string; blocked: boolean; code: string } {
   const raw = typeof value === "string" ? value : "";
-  const cleaned = redactJiraSecrets(
-    raw.replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, " ").replace(/\s+/g, " ").trim(),
+  // Guardian analiza el texto ANTES de recortarlo, para que un recorte no
+  // parta una frase de inyección y la deje pasar.
+  const full = redactJiraSecrets(
+    raw.slice(0, 4000).replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, " ").replace(/\s+/g, " ").trim(),
     secrets,
-  ).slice(0, maxLength);
-  if (!cleaned) return { text: "", blocked: false, code: "EMPTY" };
-  const finding = detectPromptInjection(cleaned, "es");
+  );
+  if (!full) return { text: "", blocked: false, code: "EMPTY" };
+  const finding = detectPromptInjection(full, "es");
   if (finding.blocked) return { text: GUARDIAN_HELD_TEXT, blocked: true, code: finding.code };
-  return { text: cleaned, blocked: false, code: "CLEAN" };
+  return { text: full.slice(0, maxLength), blocked: false, code: "CLEAN" };
 }
 
 // ---------------------------------------------------------------------------
