@@ -14,6 +14,11 @@ export const IRIS_TOOLS = [
   "memory_read",
   "memory_append",
   "provider_status",
+  // IRIS Jira Integration (Fase 1): lectura de la caché de proyectos. No
+  // forma parte de las herramientas por defecto de un agente; se concede
+  // explícitamente (Coordinator / IRIS Core). No existe herramienta de
+  // escritura en Jira en esta fase.
+  "jira_read",
 ] as const;
 
 export type IrisToolId = (typeof IRIS_TOOLS)[number];
@@ -27,6 +32,10 @@ export const FORBIDDEN_TOOLS = [
   "self_modify_core",
   "exfiltrate_secrets",
   "network_unrestricted",
+  // Jira: nunca editar, eliminar ni mover incidencias desde un agente.
+  "jira_edit_issue",
+  "jira_delete_issue",
+  "jira_transition_issue",
 ] as const;
 
 export type ToolAclDecision = {

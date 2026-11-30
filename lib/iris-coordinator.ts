@@ -9,7 +9,8 @@ import { queueStats, type JobQueueState } from "./iris-job-queue.ts";
 import type { CreatorDeskState } from "./iris-creator.ts";
 import type { MissionDesk } from "./iris-mission.ts";
 
-export type CoordinatorTaskKind = "ask" | "edit" | "voice" | "mission" | "creator" | "probe";
+// "project": consultas de estado de proyectos (IRIS Jira Integration, Fase 1, solo lectura).
+export type CoordinatorTaskKind = "ask" | "edit" | "voice" | "mission" | "creator" | "probe" | "project";
 
 export type CoordinatorDecision = {
   task: CoordinatorTaskKind;
@@ -51,6 +52,7 @@ export function classifyCoordinatorTask(question: string): CoordinatorTaskKind {
   if (/\b(voz|habla|speak|tts|elevenlabs)\b/i.test(text)) return "voice";
   if (/\b(misi[oó]n|mission|objetivo)\b/i.test(text)) return "mission";
   if (/\b(crea(?:r)?|create).{0,40}\b(agente|agent)\b/i.test(text)) return "creator";
+  if (/\b(jira|proyectos?|projects?|sprints?|backlog)\b/i.test(text) || /\btareas?\s+(pendientes|atrasadas|vencidas|completadas)\b/i.test(text)) return "project";
   if (/\b(proveedor|provider|openai|muse|elevenlabs)\b/i.test(text)) return "probe";
   const route = routeIrisTextRequest({ question: text });
   if (route.kind === "edit") return "edit";
@@ -99,6 +101,16 @@ export function decideCoordinatorTask(input: {
       humanApproved: input.humanApproved,
     });
     notes.push("Las misiones planifican y sandboxeán; verificación humana obligatoria.");
+  } else if (task === "project") {
+    // IRIS Core consulta la caché de Jira de su organización. Solo lectura:
+    // no existe herramienta de escritura en Jira en la Fase 1.
+    tool = authorizeTool({
+      tool: "jira_read",
+      allowedTools: [...defaultToolsForAgent(), "jira_read"],
+      agentStatus: input.agentStatus,
+      humanApproved: input.humanApproved,
+    });
+    notes.push("Proyectos: lectura de la caché de Jira de la organización (GET /api/iris-jira). Sin escritura en la Fase 1.");
   } else if (task === "creator") {
     tool = authorizeTool({
       tool: "policy_sandbox",

@@ -3,7 +3,15 @@
  * Lessons never mutate core code. Promotion requires a human actor.
  */
 
-export type MemoryKind = "eval_result" | "mission_result" | "lesson" | "operator_note" | "error_solution";
+export type MemoryKind =
+  | "eval_result"
+  | "mission_result"
+  | "lesson"
+  | "operator_note"
+  | "error_solution"
+  // IRIS Jira Integration: solo referencias (clave, URL, nota), nunca el contenido de incidencias.
+  | "project_reference"
+  | "decision";
 
 export type MemoryRecord = {
   id: string;
@@ -55,7 +63,7 @@ function isMemoryRecord(value: unknown): value is MemoryRecord {
     && typeof row.title === "string"
     && typeof row.body === "string"
     && typeof row.createdBy === "string"
-    && ["eval_result", "mission_result", "lesson", "operator_note", "error_solution"].includes(row.kind)
+    && ["eval_result", "mission_result", "lesson", "operator_note", "error_solution", "project_reference", "decision"].includes(row.kind)
     && ["none", "pending", "approved", "rejected"].includes(row.promotion)
   );
 }
