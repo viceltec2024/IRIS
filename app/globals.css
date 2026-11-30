@@ -727,3 +727,32 @@ a { color: inherit; }
 .iris-login-error{margin:12px 0 0;color:#ff4d5e;font-size:14px}
 .iris-login-hint{display:block;margin-top:6px;color:#a3b3cc;font-size:13px}
 .iris-login-link{display:block;width:100%;min-height:44px;margin-top:10px;border:0;background:none;color:#a3b3cc;font-size:14px;text-decoration:underline;cursor:pointer}
+
+/* IRIS Jira Integration — Project Management (Fase 1, solo lectura) */
+.iris-jira-panel{display:flex;flex-direction:column}
+.jira-toolbar-actions{display:flex;align-items:center;gap:10px}
+.jira-sync{min-height:36px;display:flex;align-items:center;gap:7px;padding:0 14px;border:1px solid #20c6ef;border-radius:7px;background:#17bde8;color:#001a25;font-size:10px;font-weight:800;cursor:pointer}
+.jira-sync svg{width:15px}.jira-sync:disabled{opacity:.55;cursor:default}
+.jira-notice{margin:12px 22px 0;color:#7fd8f3;font-size:11px}.jira-notice.error{color:#f3a3ad}
+.jira-empty{color:#7190a3;font-size:11px;padding:18px 22px}
+.jira-pending{display:grid;grid-template-columns:28px 1fr;gap:12px;margin:22px;padding:18px;border:1px solid #775d2f;border-radius:9px;background:#2c220f;color:#e9c780}
+.jira-pending>svg{width:24px;height:24px}.jira-pending h3{margin:0 0 8px;font-size:14px;color:#f1ca72}.jira-pending p{margin:4px 0;font-size:11px;line-height:1.5}
+.jira-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:18px 22px 6px}
+.jira-metrics span{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid #1d374b;border-radius:8px;background:#091a29;color:#7c92a4;font-size:9px;text-transform:uppercase;letter-spacing:.06em}
+.jira-metrics b{color:#e3f1f8;font-size:20px;letter-spacing:0}.jira-metrics .warn b{color:#f1bd5c}.jira-metrics .crit b{color:#ff8792}
+.jira-sync-line{margin:6px 22px 0;color:#6f879a;font-size:10px}
+.jira-projects{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;padding:16px 22px}
+.jira-projects article{padding:14px;border:1px solid #1d374b;border-radius:9px;background:#091a29}
+.jira-projects header{display:flex;align-items:center;gap:8px}.jira-projects header svg{width:18px;color:#35d2f8}.jira-projects header strong{flex:1;font-size:13px}.jira-projects header em{font-style:normal;color:#64d7a0;font-size:13px;font-weight:800}
+.jira-projects p{margin:6px 0 0;color:#8aa0b2;font-size:10px}
+.jira-progress{height:6px;margin-top:10px;border-radius:4px;background:#132a3c;overflow:hidden}.jira-progress i{display:block;height:100%;background:linear-gradient(90deg,#17bde8,#47da9d)}
+.jira-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:4px 22px 10px;border-bottom:1px solid #1d3247}
+.jira-tabs button{padding:7px 11px;border:1px solid #23465a;border-radius:7px;background:#06121e;color:#9fb4c4;font-size:10px;cursor:pointer}
+.jira-tabs button.active{border-color:#20c6ef;color:#e6f7ff}.jira-tabs b{margin-left:4px;color:#35d2f8}
+.jira-issues{list-style:none;margin:0;padding:8px 22px 22px}
+.jira-issues li{display:grid;grid-template-columns:16px 90px minmax(0,1fr) 110px 80px 130px 100px;gap:10px;align-items:center;padding:9px 6px;border-bottom:1px solid #12273a;color:#bccbd5;font-size:11px}
+.jira-issues li svg{width:15px;color:#35d0f5}.jira-issues li.crit svg{color:#ff8792}
+.jira-issues li a{color:#43d4f8;font-weight:700;text-decoration:none}.jira-issues li a:hover{text-decoration:underline}
+.jira-issues .jira-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jira-issues .warn{color:#f1bd5c}
+.jira-issues li.jira-empty{display:block;border:0}
+@media(max-width:900px){.jira-metrics{grid-template-columns:1fr 1fr}.jira-issues li{grid-template-columns:16px 80px 1fr;row-gap:4px}.jira-issues li>span:nth-child(n+4){grid-column:3;color:#7f96a8;font-size:10px}.iris-jira-panel .module-toolbar{flex-direction:column;align-items:stretch}}
