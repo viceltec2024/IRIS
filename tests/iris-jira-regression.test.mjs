@@ -193,9 +193,13 @@ test("B4: misma clasificación que main para consultas existentes; 'project' sol
   for (const phrase of ["¿qué proyectos tengo en Jira?", "¿cómo va el proyecto IRIS en Jira?", "estado de los proyectos", "progreso del proyecto IRIS", "bugs abiertos del proyecto OPS", "project status"]) {
     assert.equal(classifyCoordinatorTask(phrase), "project", phrase);
   }
-  // Redacción, traducción, resumen o definición siguen yendo a un proveedor de texto.
-  for (const phrase of ["draft a project status email", "translate the project status", "traduce el estado del proyecto", "escribe un correo sobre el proyecto atrasado", "¿Qué es Jira?", "Resume el estado del proyecto de seguridad"]) {
+  // Redactar/traducir texto o preguntar qué es Jira siguen yendo a un proveedor de texto.
+  for (const phrase of ["draft a project status email", "translate the project status", "traduce el estado del proyecto", "escribe un correo sobre el proyecto atrasado", "¿Qué es Jira?", "what is jira"]) {
     assert.notEqual(classifyCoordinatorTask(phrase), "project", phrase);
+  }
+  // Preguntas de estado con "qué es" / "what is" / "resumen" sí son consultas de proyectos.
+  for (const phrase of ["What is the status of my Jira projects?", "What is overdue in Jira?", "¿Qué es lo que está atrasado en Jira?", "Resumen del estado de Jira", "Resume el estado del proyecto de seguridad"]) {
+    assert.equal(classifyCoordinatorTask(phrase), "project", phrase);
   }
 });
 
@@ -347,9 +351,9 @@ test("L8: Guardian revisa el texto completo antes de recortarlo", () => {
 // --- L8 / I4 -----------------------------------------------------------------
 
 test("L8/I4: sin dominio real del cliente ni caracteres invisibles en ningún archivo de Jira", () => {
-  // El dominio se construye en tiempo de ejecución para no escribirlo en el repositorio.
-  const realDomain = new RegExp(["orui", "dea89"].join(""));
-  const invisible = /[\u200b-\u200f\ufeff]/;
+  // Lista permitida: el único sitio de Atlassian que puede aparecer es el de ejemplo.
+  const atlassianHost = /\b([a-z0-9-]+)\.atlassian\.net\b/gi;
+  const invisible = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
   const files = [
     "../.env.example", "../docs/IRIS-JIRA-INTEGRATION.md",
     "../lib/iris-jira-core.ts", "../lib/iris-jira-client.ts", "../lib/iris-jira-service.ts",
@@ -358,7 +362,15 @@ test("L8/I4: sin dominio real del cliente ni caracteres invisibles en ningún ar
   ];
   for (const file of files) {
     const text = readFileSync(new URL(file, import.meta.url), "utf8");
-    assert.doesNotMatch(text, realDomain, file);
+    const hosts = [...text.matchAll(atlassianHost)].map(match => match[1].toLowerCase());
+    assert.deepEqual([...new Set(hosts)].filter(host => host !== "example" && host !== "your-domain"), [], file);
     assert.doesNotMatch(text, invisible, file);
   }
+});
+
+test("sanitize: elimina controles bidi y caracteres invisibles antes de mostrar o analizar", () => {
+  const dirty = ["Pago", "\u202e atrasado", "\u2066 urgente", "\u2060\u00ad"].join("");
+  const mapped = mapJiraIssue(issue("IRIS-1", { summary: dirty }), { siteUrl: SITE, allowedProjects: ["IRIS"] });
+  assert.doesNotMatch(mapped.summary, /[\u00ad\u202a-\u202e\u2060-\u2064\u2066-\u2069]/);
+  assert.equal(mapped.summary, "Pago atrasado urgente");
 });

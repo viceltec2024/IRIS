@@ -383,7 +383,7 @@ export function sanitizeJiraText(value: unknown, maxLength = 300, secrets: reado
   // Guardian analiza el texto ANTES de recortarlo, para que un recorte no
   // parta una frase de inyección y la deje pasar.
   const full = redactJiraSecrets(
-    raw.slice(0, 4000).replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff]/g, " ").replace(/\s+/g, " ").trim(),
+    raw.slice(0, 4000).replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, " ").replace(/\s+/g, " ").trim(),
     secrets,
   );
   if (!full) return { text: "", blocked: false, code: "EMPTY" };
