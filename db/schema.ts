@@ -140,7 +140,9 @@ export const incidentStates = sqliteTable("incident_states", {
   status: text("status", { enum: ["Open", "Investigating", "Contained"] }).notNull(),
   updatedBy: text("updated_by").notNull(),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+  // E1: organización propietaria (NULL = legado pendiente de reclamación).
+  organizationId: text("organization_id"),
+}, (table) => [index("incident_states_org_idx").on(table.organizationId)]);
 
 export const responseActions = sqliteTable("response_actions", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -150,7 +152,8 @@ export const responseActions = sqliteTable("response_actions", {
   mode: text("mode", { enum: ["SIMULATION", "LIVE"] }).notNull().default("SIMULATION"),
   outcome: text("outcome", { enum: ["APPROVED", "REJECTED", "COMPLETED"] }).notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+  organizationId: text("organization_id"),
+}, (table) => [index("response_actions_org_idx").on(table.organizationId, table.createdAt)]);
 
 export const devices = sqliteTable("devices", {
   id: text("id").primaryKey(),
@@ -166,8 +169,10 @@ export const devices = sqliteTable("devices", {
   telemetry: text("telemetry").notNull().default("{}"),
   lastSeenAt: text("last_seen_at"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  organizationId: text("organization_id"),
 }, (table) => [
   uniqueIndex("devices_enrollment_code_unique").on(table.enrollmentCode),
+  index("devices_org_idx").on(table.organizationId, table.status),
   index("devices_owner_email_idx").on(table.ownerEmail),
   index("devices_agent_token_hash_idx").on(table.agentTokenHash),
 ]);
@@ -178,7 +183,11 @@ export const trustedApplications = sqliteTable("trusted_applications", {
   appName: text("app_name").notNull(),
   approvedBy: text("approved_by").notNull(),
   approvedAt: text("approved_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-}, (table) => [uniqueIndex("trusted_applications_device_app_unique").on(table.deviceId, table.appName)]);
+  organizationId: text("organization_id"),
+}, (table) => [
+  uniqueIndex("trusted_applications_device_app_unique").on(table.deviceId, table.appName),
+  index("trusted_applications_org_idx").on(table.organizationId, table.deviceId),
+]);
 
 export const securityAlerts = sqliteTable("security_alerts", {
   id: text("id").primaryKey(),
@@ -193,8 +202,10 @@ export const securityAlerts = sqliteTable("security_alerts", {
   lastSeenAt: text("last_seen_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   resolvedAt: text("resolved_at"),
   updatedBy: text("updated_by"),
+  organizationId: text("organization_id"),
 }, (table) => [
   uniqueIndex("security_alerts_fingerprint_unique").on(table.fingerprint),
+  index("security_alerts_org_idx").on(table.organizationId, table.status),
   index("security_alerts_device_id_idx").on(table.deviceId),
   index("security_alerts_owner_email_idx").on(table.ownerEmail),
 ]);
@@ -222,7 +233,39 @@ export const remediationPlans = sqliteTable("remediation_plans", {
   approvedAt: text("approved_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   lastCheckedAt: text("last_checked_at"),
   verifiedAt: text("verified_at"),
-}, (table) => [uniqueIndex("remediation_plans_alert_unique").on(table.alertId)]);
+  organizationId: text("organization_id"),
+}, (table) => [
+  uniqueIndex("remediation_plans_alert_unique").on(table.alertId),
+  index("remediation_plans_org_idx").on(table.organizationId),
+]);
+
+// E1: roles de plataforma, separados de los roles de cada organización.
+export const platformRoles = sqliteTable("platform_roles", {
+  userEmail: text("user_email").primaryKey(),
+  role: text("role", { enum: ["PLATFORM_OWNER", "PLATFORM_SUPPORT"] }).notNull(),
+  grantedBy: text("granted_by").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// E1: break-glass. Solo lectura, aprobado por el OWNER de la organización, máximo 4 h.
+export const platformAccessGrants = sqliteTable("platform_access_grants", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  platformActorEmail: text("platform_actor_email").notNull(),
+  scope: text("scope", { enum: ["read"] }).notNull().default("read"),
+  reason: text("reason").notNull(),
+  ticket: text("ticket"),
+  status: text("status", { enum: ["REQUESTED", "APPROVED", "DENIED", "REVOKED"] }).notNull().default("REQUESTED"),
+  approvedBy: text("approved_by"),
+  approvedAt: text("approved_at"),
+  expiresAt: text("expires_at"),
+  revokedBy: text("revoked_by"),
+  revokedAt: text("revoked_at"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("platform_access_grants_org_idx").on(table.organizationId, table.status),
+  index("platform_access_grants_actor_idx").on(table.platformActorEmail, table.status),
+]);
 
 export const passkeyCredentials = sqliteTable("passkey_credentials", {
   id: text("id").primaryKey(),

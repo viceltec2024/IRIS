@@ -727,3 +727,13 @@ a { color: inherit; }
 .iris-login-error{margin:12px 0 0;color:#ff4d5e;font-size:14px}
 .iris-login-hint{display:block;margin-top:6px;color:#a3b3cc;font-size:13px}
 .iris-login-link{display:block;width:100%;min-height:44px;margin-top:10px;border:0;background:none;color:#a3b3cc;font-size:14px;text-decoration:underline;cursor:pointer}
+
+/* E1 · Datos sin organización y acceso excepcional */
+.iris-tenant-panel{display:flex;flex-direction:column;gap:6px;border-top:1px solid #1d3247;padding-top:8px}
+.iris-tenant-panel .creator-findings li{align-items:center}
+.iris-tenant-panel .creator-findings button,.tenant-action{font:inherit;font-size:10px;padding:5px 10px;border-radius:6px;border:1px solid #29465b;background:#06101a;color:#d7ecf8;cursor:pointer}
+.iris-tenant-panel .creator-findings button:disabled,.tenant-action:disabled{opacity:.5;cursor:default}
+.iris-tenant-panel .creator-compose{display:flex;flex-wrap:wrap;gap:8px}
+.iris-tenant-panel .creator-compose input{min-width:160px;flex:1;padding:10px;border:1px solid #29465b;border-radius:7px;background:#06101a;color:#ecf8ff;font:inherit;font-size:12px}
+.iris-tenant-panel .creator-compose button{padding:0 14px;min-height:40px;border:0;border-radius:7px;background:#1ab8d1;color:#031820;font-size:9px;font-weight:800}
+.iris-tenant-panel svg{width:14px;vertical-align:-2px}

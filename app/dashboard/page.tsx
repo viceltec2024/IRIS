@@ -9,6 +9,7 @@ import { dashboardDeviceBootstrap } from "../../lib/iris-dashboard-bootstrap";
 import { isBiometricVerified, passkeysFor } from "../../lib/passkeys";
 import { passwordConfigured } from "../../lib/passwords";
 import { devAuthEnabled } from "../dev-auth";
+import { requireOrgContext } from "../../lib/iris-tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +25,11 @@ export default async function Dashboard() {
     return <main className="blocked-state"><ShieldCheck weight="fill" /><h1>Access suspended</h1><p>Contact an IRIS administrator to restore access.</p><a href={irisSignOutPath()}>Cerrar sesión</a></main>;
   }
 
-  const events = await listRecentAudit(user.email, user.role);
-  const bootstrap = await dashboardDeviceBootstrap(user);
+  // E1: el dashboard trabaja siempre dentro de la organización activa.
+  const org = await requireOrgContext(user.email);
+  const tenant = { organizationId: org.organization.id, email: user.email };
+  const events = await listRecentAudit(user.email, { organizationId: tenant.organizationId, orgRole: org.membership.role });
+  const bootstrap = await dashboardDeviceBootstrap(tenant);
   const passkeyEnrolled = (await passkeysFor(user.email)).length > 0;
   const hasPassword = await passwordConfigured(user.email);
   const skipStepUp = devAuthEnabled();

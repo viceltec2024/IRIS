@@ -1,8 +1,11 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, inArray } from "drizzle-orm";
 import { getDb } from "../db";
 import { devices, securityAlerts } from "../db/schema";
 import { parseJsonRecord, reportedDeviceStatus } from "./iris-device-view.ts";
 import { lookupWikipedia } from "./iris-world-knowledge.ts";
+import { alertScope, deviceScope } from "./iris-platform-access.ts";
+import { requireOrgContext } from "./iris-tenant.ts";
+import { onlyVisible, type TenantContext } from "./iris-tenant-scope.ts";
 
 export type IrisAgentUser = {
   email: string;
@@ -72,11 +75,26 @@ export const IRIS_AGENT_TOOLS = [
   },
 ] as const;
 
-async function visibleDevices(user: IrisAgentUser) {
-  const db = getDb();
-  return user.role === "ADMIN"
-    ? db.select().from(devices).orderBy(desc(devices.createdAt)).limit(50)
-    : db.select().from(devices).where(eq(devices.ownerEmail, user.email)).orderBy(desc(devices.createdAt)).limit(50);
+/** E1: el agente solo ve datos de la organización activa del usuario (sin atajo por ADMIN global). */
+async function tenantFor(user: IrisAgentUser): Promise<TenantContext | null> {
+  try {
+    const org = await requireOrgContext(user.email);
+    return { organizationId: org.organization.id, email: user.email };
+  } catch {
+    return null;
+  }
+}
+
+async function visibleDevices(tenant: TenantContext | null) {
+  if (!tenant) return [];
+  const rows = await getDb().select().from(devices).where(deviceScope(tenant)).orderBy(desc(devices.createdAt)).limit(50);
+  return onlyVisible(rows, tenant, row => row.ownerEmail);
+}
+
+async function visibleAlerts(tenant: TenantContext | null, visibleIds: string[]) {
+  if (!tenant || !visibleIds.length) return [];
+  const rows = await getDb().select().from(securityAlerts).where(and(inArray(securityAlerts.deviceId, visibleIds), alertScope(tenant))).orderBy(desc(securityAlerts.lastSeenAt)).limit(100);
+  return onlyVisible(rows, tenant, row => row.ownerEmail);
 }
 
 function deviceSummary(device: { id: string; name: string; platform: string; status: "PENDING" | "ONLINE" | "OFFLINE"; risk: string; lastSeenAt: string | null; agentTokenHash?: string | null }) {
@@ -111,15 +129,13 @@ export async function runIrisTool(user: IrisAgentUser, name: string, rawArgument
     };
   }
 
-  const deviceRows = await visibleDevices(user);
+  const tenant = await tenantFor(user);
+  const deviceRows = await visibleDevices(tenant);
   const visibleIds = deviceRows.map(device => device.id);
   const statusById = new Map(deviceRows.map(device => [device.id, reportedDeviceStatus(device)]));
 
   if (name === "get_security_overview") {
-    const db = getDb();
-    const alerts = visibleIds.length
-      ? await db.select().from(securityAlerts).where(inArray(securityAlerts.deviceId, visibleIds)).orderBy(desc(securityAlerts.lastSeenAt)).limit(100)
-      : [];
+    const alerts = await visibleAlerts(tenant, visibleIds);
     const mapped = deviceRows.map(deviceSummary);
     const unresolved = alerts.filter(alert => alert.status !== "RESOLVED");
     return {
@@ -141,10 +157,7 @@ export async function runIrisTool(user: IrisAgentUser, name: string, rawArgument
 
   if (name === "list_active_alerts") {
     const limit = Math.max(1, Math.min(25, Number(args.limit) || 10));
-    const db = getDb();
-    const alerts = visibleIds.length
-      ? await db.select().from(securityAlerts).where(inArray(securityAlerts.deviceId, visibleIds)).orderBy(desc(securityAlerts.lastSeenAt)).limit(100)
-      : [];
+    const alerts = await visibleAlerts(tenant, visibleIds);
     return alerts.filter(alert => alert.status !== "RESOLVED").slice(0, limit).map(alert => ({
       id: alert.id,
       deviceId: alert.deviceId,

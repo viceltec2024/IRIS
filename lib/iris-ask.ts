@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
 import { appSettings, devices, securityAlerts } from "../db/schema";
 import { parseWalletSessionValue } from "./iris-chain.ts";
@@ -11,6 +11,8 @@ import { briefingFromBoard, extractTicker, fetchLiveTape, fetchMarketChart, isMa
 import { loadOrgDeskValue } from "./iris-org-store.ts";
 import { parsePurchaseDesk } from "./iris-purchases.ts";
 import { requireOrgContext } from "./iris-tenant.ts";
+import { alertScope, deviceScope } from "./iris-platform-access.ts";
+import { onlyVisible } from "./iris-tenant-scope.ts";
 import type { IrisIncidentContext } from "./iris-local-analyst.ts";
 
 export type IrisAskMessage = { role: "user" | "assistant"; content: string };
@@ -67,11 +69,20 @@ export async function resolveIrisAsk(input: {
   origin: string;
 }) {
   const db = getDb();
-  const deviceRows = input.user.role === "ADMIN"
-    ? await db.select().from(devices).orderBy(desc(devices.createdAt)).limit(25)
-    : await db.select().from(devices).where(eq(devices.ownerEmail, input.user.email)).orderBy(desc(devices.createdAt)).limit(25);
-  const alertRows = deviceRows.length
-    ? await db.select().from(securityAlerts).where(inArray(securityAlerts.deviceId, deviceRows.map(device => device.id))).orderBy(desc(securityAlerts.lastSeenAt)).limit(50)
+  // E1: el contexto de IRIS solo incluye datos de la organización activa
+  // (sin atajo por ADMIN global). Sin organización resoluble, sin datos del SOC.
+  let tenant: { organizationId: string; email: string } | null = null;
+  try {
+    const org = await requireOrgContext(input.user.email);
+    tenant = { organizationId: org.organization.id, email: input.user.email };
+  } catch {
+    tenant = null;
+  }
+  const deviceRows = tenant
+    ? onlyVisible(await db.select().from(devices).where(deviceScope(tenant)).orderBy(desc(devices.createdAt)).limit(25), tenant, row => row.ownerEmail)
+    : [];
+  const alertRows = deviceRows.length && tenant
+    ? onlyVisible(await db.select().from(securityAlerts).where(and(inArray(securityAlerts.deviceId, deviceRows.map(device => device.id)), alertScope(tenant))).orderBy(desc(securityAlerts.lastSeenAt)).limit(50), tenant, row => row.ownerEmail)
     : [];
   const [walletRow] = await db.select().from(appSettings).where(eq(appSettings.key, `iris_local_wallet_session:${input.user.email}`)).limit(1);
   const [deskRow] = await db.select().from(appSettings).where(eq(appSettings.key, `iris_purchase_desk:${input.user.email}`)).limit(1);

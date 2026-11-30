@@ -1,4 +1,4 @@
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { auditEvents, users } from "../db/schema";
 import type { ChatGPTUser } from "../app/chatgpt-auth";
@@ -97,11 +97,22 @@ export async function auditEventHash(
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function listRecentAudit(actorEmail: string, role: IrisRole, limit = 20) {
+/**
+ * E1: la auditoría se lee dentro de la organización activa. OWNER/ADMIN ven
+ * los eventos de su organización; el resto, solo los propios (de esa
+ * organización o sin organización). El rol global ADMIN ya no da acceso a la
+ * auditoría de otras organizaciones (eso exige break-glass).
+ */
+export async function listRecentAudit(actorEmail: string, scope: { organizationId: string; orgRole: string }, limit = 20) {
   const db = getDb();
   const cap = Math.min(limit, 100);
-  if (role === "ADMIN") return db.select().from(auditEvents).orderBy(desc(auditEvents.createdAt)).limit(cap);
-  return db.select().from(auditEvents).where(and(eq(auditEvents.actorEmail, actorEmail))).orderBy(desc(auditEvents.createdAt)).limit(cap);
+  if (scope.orgRole === "OWNER" || scope.orgRole === "ADMIN") {
+    return db.select().from(auditEvents).where(eq(auditEvents.organizationId, scope.organizationId)).orderBy(desc(auditEvents.createdAt)).limit(cap);
+  }
+  return db.select().from(auditEvents)
+    .where(and(eq(auditEvents.actorEmail, actorEmail), or(eq(auditEvents.organizationId, scope.organizationId), isNull(auditEvents.organizationId))))
+    .orderBy(desc(auditEvents.createdAt))
+    .limit(cap);
 }
 
 export async function listUsersForAdmin(actorEmail: string, role: IrisRole, limit = 50, offset = 0) {
@@ -118,8 +129,10 @@ export async function listUserAuditForAdmin(actorEmail: string, role: IrisRole, 
     throw new Error("Administrator access required");
   }
   const db = getDb();
-  if (targetEmail) return db.select().from(auditEvents).where(eq(auditEvents.actorEmail, targetEmail)).orderBy(desc(auditEvents.createdAt)).limit(30);
-  return db.select().from(auditEvents).orderBy(desc(auditEvents.createdAt)).limit(30);
+  // E1: la administración de usuarios de la plataforma solo ve eventos de
+  // plataforma (sin organización). Los eventos de clientes exigen break-glass.
+  if (targetEmail) return db.select().from(auditEvents).where(and(eq(auditEvents.actorEmail, targetEmail), isNull(auditEvents.organizationId))).orderBy(desc(auditEvents.createdAt)).limit(30);
+  return db.select().from(auditEvents).where(isNull(auditEvents.organizationId)).orderBy(desc(auditEvents.createdAt)).limit(30);
 }
 
 export async function updateUserAccess(actorEmail: string, actorRole: IrisRole, targetEmail: string, nextRole: IrisRole, nextStatus: "ACTIVE" | "SUSPENDED") {

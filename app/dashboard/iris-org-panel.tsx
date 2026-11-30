@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Buildings, CheckCircle, Key, Warning } from "@phosphor-icons/react";
 import type { Language } from "./dashboard-i18n";
+import IrisTenantPanel from "./iris-tenant-panel";
 
 type OrgSummary = {
   id: string;
@@ -362,6 +363,9 @@ export default function IrisOrgPanel({ language }: { language: Language }) {
 
         {notice && <p className="iris-org-notice"><Warning weight="fill" /> {notice}</p>}
       </aside>
+    </div>
+    <div className="module-detail">
+      <IrisTenantPanel language={language} />
     </div>
   </section>;
 }

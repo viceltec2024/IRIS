@@ -164,7 +164,8 @@ async function syncAlerts(device: typeof devices.$inferSelect, telemetry: Teleme
         if (oldPlan) await db.update(remediationPlans).set({ status: "CANCELLED", lastCheckedAt: now }).where(eq(remediationPlans.id, oldPlan.id));
       }
     } else {
-      await db.insert(securityAlerts).values({ id: crypto.randomUUID(), deviceId: device.id, ownerEmail: device.ownerEmail, fingerprint: `${device.id}:${code}`, code, severity: alertSeverity(code), evidence, firstSeenAt: now, lastSeenAt: now });
+      // E1: la alerta hereda la organización de su dispositivo (nunca otra).
+      await db.insert(securityAlerts).values({ id: crypto.randomUUID(), deviceId: device.id, ownerEmail: device.ownerEmail, fingerprint: `${device.id}:${code}`, code, severity: alertSeverity(code), evidence, firstSeenAt: now, lastSeenAt: now, organizationId: device.organizationId });
     }
   }
   for (const alert of existing.filter(item => item.status !== "RESOLVED" && !currentCodes.includes(item.code))) {
@@ -221,7 +222,7 @@ export async function POST(request: Request) {
       risk,
       findings: (telemetry.securityFindings || []).length,
       transport: telemetry.transportEncryption || "TLS+HMAC",
-    });
+    }, device.organizationId);
     const commands = await takePendingAgentCommands(device.id);
     return Response.json({ agentToken: token, deviceId: device.id, status: "ONLINE", intervalSeconds: 120, reportEncryption: "AES-256-CBC+HMAC-SHA256", commands });
   }
@@ -262,7 +263,7 @@ export async function POST(request: Request) {
   if (acked.length) {
     await logAudit(device.ownerEmail, "AGENT_COMMAND_ACK", device.id, "SUCCESS", {
       results: acked.map(item => ({ id: item.id, code: item.code, status: item.status })),
-    });
+    }, device.organizationId);
   }
   const meaningful = Boolean(telemetry.securityFindings?.length || telemetry.changes?.length || risk !== device.risk || acked.length);
   if (meaningful) {
@@ -272,7 +273,7 @@ export async function POST(request: Request) {
       changes: (telemetry.changes || []).length,
       commandAcks: acked.length,
       transport: telemetry.transportEncryption || "TLS+HMAC",
-    });
+    }, device.organizationId);
   }
   const commands = await takePendingAgentCommands(device.id);
   return Response.json({
