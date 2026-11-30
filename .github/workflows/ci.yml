@@ -52,3 +52,41 @@ jobs:
             exit 1
           fi
           echo "Secret hygiene scan passed."
+
+  d1-migrations:
+    # E1 · Verifica las migraciones en el D1 de Miniflare (workerd) y ejecuta
+    # `npm run db:local`. No toca ninguna base remota ni despliega nada.
+    name: D1 migrations (Miniflare) + db:local
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify migrations in Miniflare D1 (workerd)
+        run: node scripts/verify-d1-migrations.mjs artifacts/d1-verify.json
+
+      - name: npm run db:local (dev server + local D1)
+        # Informativo: su salida se guarda como artefacto aunque falle.
+        continue-on-error: true
+        run: bash scripts/e1/db-local-ci.sh
+
+      - name: Upload D1 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e1-d1-evidence
+          path: artifacts/
+          if-no-files-found: warn

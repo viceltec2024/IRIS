@@ -43,6 +43,7 @@ Skip `tests/rendered-html.test.mjs` unless you already ran `npm run build`. `npm
 - Do not claim Meta AI, Muse, OpenAI, or ElevenLabs are live unless code + a proven call with a real key exist.
 - Do not deploy or publish production changes without explicit owner authorization.
 - Do not allow autonomous modifications of IRIS core or the main branch.
+- Tenant isolation (E1): every SOC query filters by the active organization (`deviceScope`/`alertScope`/… in `lib/iris-platform-access.ts`). The global `ADMIN` role is a platform role (`PLATFORM_OWNER`) and never grants ordinary access to customer data; exceptional access is break-glass (OWNER approval, read-only, max 4 h, audited). See `docs/IRIS-E1-TENANT-ISOLATION.md`.
 
 ## Done
 
