@@ -18,6 +18,8 @@ import {
   jiraSecretValues,
   parseJiraCache,
   publicJiraConnection,
+  isJiraWriteAction,
+  isOrgRole,
   readJiraConfig,
   redactJiraSecrets,
   summarizeJira,
@@ -26,6 +28,7 @@ import {
   type JiraEnv,
 } from "./iris-jira-core.ts";
 import { createJiraReadClient, fetchAllowedIssues, type JiraFetch } from "./iris-jira-client.ts";
+import { canAdminOrg } from "./iris-tenant-core.ts";
 
 export type JiraAuditOutcome = "SUCCESS" | "DENIED";
 
@@ -104,49 +107,76 @@ function permissionsFor(role: string) {
   };
 }
 
+function canSeeConfigDetails(role: string) {
+  return isOrgRole(role) && canAdminOrg(role);
+}
+
 function dashboardBody(input: {
-  config: JiraConfigResult;
+  config: Extract<JiraConfigResult, { status: "ready" }>;
   actor: JiraActor;
   cache: JiraCache | null;
   now: Date;
   language: "es" | "en";
 }) {
-  const projectKeys = input.config.status === "ready" ? input.config.config.projectKeys : [];
   const dashboard = summarizeJira(input.cache?.issues || [], {
     now: input.now,
     syncedAt: input.cache?.syncedAt || null,
-    projectKeys,
+    projectKeys: input.config.config.projectKeys,
     truncated: input.cache?.truncated,
+    timeZone: input.config.config.timeZone,
   });
   return {
     status: "ready",
     phase: JIRA_PHASE,
     readOnly: true,
     writeEnabled: false,
-    connection: publicJiraConnection(input.config, true),
+    connection: publicJiraConnection(input.config, { linkedToThisOrg: true, canSeeConfigDetails: canSeeConfigDetails(input.actor.role) }),
     permissions: permissionsFor(input.actor.role),
     dashboard,
     coreBrief: buildJiraCoreBrief(dashboard, input.language),
   };
 }
 
-function notReadyBody(config: JiraConfigResult, actor: JiraActor, language: "es" | "en", status: "pending" | "not_linked") {
-  const es = language === "es";
+/** Respuesta mínima para una organización no vinculada: ningún dato de la configuración. */
+function notLinkedBody(language: "es" | "en") {
   return {
-    status,
+    status: "not_linked",
     phase: JIRA_PHASE,
     readOnly: true,
     writeEnabled: false,
-    connection: publicJiraConnection(config, false),
-    permissions: { ...permissionsFor(actor.role), canSync: false },
-    message: status === "pending"
-      ? (es
-        ? "Conexión con Jira pendiente: faltan o no son válidas algunas variables del backend. No se asume ningún valor."
-        : "Jira connection pending: some backend variables are missing or invalid. No value is assumed.")
-      : (es
-        ? "Jira no está vinculado a esta organización de IRIS."
-        : "Jira is not linked to this IRIS organization."),
+    message: language === "es"
+      ? "Jira no está vinculado a esta organización de IRIS."
+      : "Jira is not linked to this IRIS organization.",
   };
+}
+
+function pendingBody(config: Extract<JiraConfigResult, { status: "pending" }>, actor: JiraActor, language: "es" | "en") {
+  return {
+    status: "pending",
+    phase: JIRA_PHASE,
+    readOnly: true,
+    writeEnabled: false,
+    // Detalles (nombres de variables) solo para OWNER/ADMIN de la organización
+    // a la que apunta JIRA_ORG_ID; si no hay vinculación, nadie los ve en la UI.
+    connection: publicJiraConnection(config, {
+      linkedToThisOrg: false,
+      canSeeConfigDetails: canSeeConfigDetails(actor.role) && Boolean(config.organizationId) && config.organizationId === actor.organizationId,
+    }),
+    permissions: { ...permissionsFor(actor.role), canSync: false },
+    message: language === "es"
+      ? "Conexión con Jira pendiente: faltan o no son válidas algunas variables del backend. No se asume ningún valor."
+      : "Jira connection pending: some backend variables are missing or invalid. No value is assumed.",
+  };
+}
+
+/**
+ * Estado de vinculación para este actor. Si JIRA_ORG_ID es válido y apunta a
+ * otra organización, el actor está "no vinculado" aunque falten otras variables.
+ */
+function linkState(config: JiraConfigResult, actor: JiraActor): "ready" | "pending" | "not_linked" {
+  if (config.status === "ready") return config.config.organizationId === actor.organizationId ? "ready" : "not_linked";
+  if (config.organizationId && config.organizationId !== actor.organizationId) return "not_linked";
+  return "pending";
 }
 
 /** GET: panel Project Management y resumen para IRIS Core. */
@@ -161,17 +191,18 @@ export async function getJiraDashboardView(deps: JiraServiceDeps, actor: JiraAct
     await audit(actor, "JIRA_DASHBOARD_VIEWED", "DENIED", { reason: read.reason });
     return finalize({ httpStatus: 403, body: { status: "denied", error: "Sin permiso para ver proyectos." } }, secrets);
   }
+  const state = linkState(config, actor);
+  if (state === "not_linked") {
+    await audit(actor, "JIRA_DASHBOARD_VIEWED", "DENIED", { reason: "org_not_linked" });
+    return finalize({ httpStatus: 200, body: notLinkedBody(language) }, secrets);
+  }
   if (config.status === "pending") {
     await audit(actor, "JIRA_DASHBOARD_VIEWED", "SUCCESS", { status: "pending", missing: config.missing, invalid: config.invalid });
-    return finalize({ httpStatus: 200, body: notReadyBody(config, actor, language, "pending") }, secrets);
-  }
-  if (config.config.organizationId !== actor.organizationId) {
-    await audit(actor, "JIRA_DASHBOARD_VIEWED", "DENIED", { reason: "org_not_linked" });
-    return finalize({ httpStatus: 200, body: notReadyBody(config, actor, language, "not_linked") }, secrets);
+    return finalize({ httpStatus: 200, body: pendingBody(config, actor, language) }, secrets);
   }
 
   const stored = await deps.cache.load(actor.organizationId);
-  const cache = parseJiraCache(stored.value, actor.organizationId, config.config.projectKeys);
+  const cache = parseJiraCache(stored.value, actor.organizationId, config.config.projectKeys, config.config.siteUrl);
   await audit(actor, "JIRA_DASHBOARD_VIEWED", "SUCCESS", { issues: cache?.issues.length || 0, syncedAt: cache?.syncedAt || null });
   return finalize({ httpStatus: 200, body: dashboardBody({ config, actor, cache, now, language }) }, secrets);
 }
@@ -193,19 +224,24 @@ export async function syncJiraForOrg(deps: JiraServiceDeps, actor: JiraActor, la
     await audit(actor, "JIRA_SYNC", "DENIED", { reason: "org_suspended" });
     return finalize({ httpStatus: 403, body: { status: "denied", error: es ? "La organización está suspendida." : "Organization is suspended." } }, secrets);
   }
+  const state = linkState(config, actor);
+  if (state === "not_linked") {
+    await audit(actor, "JIRA_SYNC", "DENIED", { reason: "org_not_linked" });
+    return finalize({ httpStatus: 403, body: notLinkedBody(language) }, secrets);
+  }
   if (config.status === "pending") {
     await audit(actor, "JIRA_SYNC", "DENIED", { reason: "config_pending", missing: config.missing, invalid: config.invalid });
-    return finalize({ httpStatus: 409, body: notReadyBody(config, actor, language, "pending") }, secrets);
+    return finalize({ httpStatus: 409, body: pendingBody(config, actor, language) }, secrets);
   }
-  if (config.config.organizationId !== actor.organizationId) {
-    await audit(actor, "JIRA_SYNC", "DENIED", { reason: "org_not_linked" });
-    return finalize({ httpStatus: 403, body: notReadyBody(config, actor, language, "not_linked") }, secrets);
-  }
+
+  // Versión de la caché ANTES de descargar: si otra sincronización guarda
+  // entretanto, el guardado de esta falla por CAS y no pisa datos más nuevos.
+  const before = await deps.cache.load(actor.organizationId);
 
   const client = createJiraReadClient({ config: config.config, fetchImpl: deps.fetchImpl, sleep: deps.sleep });
   let fetched;
   try {
-    fetched = await fetchAllowedIssues(client, config.config);
+    fetched = await fetchAllowedIssues(client, config.config, { secrets });
   } catch (error) {
     const code = error instanceof JiraRequestError ? error.code : "upstream_error";
     const status = error instanceof JiraRequestError ? error.status : 0;
@@ -226,27 +262,43 @@ export async function syncJiraForOrg(deps: JiraServiceDeps, actor: JiraActor, la
     issues: fetched.issues,
   };
   const serialized = JSON.stringify(cache);
-  assertNoJiraSecrets(serialized, secrets, "cache");
+  try {
+    assertNoJiraSecrets(serialized, secrets, "cache");
+  } catch {
+    // Última barrera: nunca se guarda una caché con material secreto. Se
+    // audita y se responde de forma controlada (sin 500 genérico).
+    await audit(actor, "JIRA_SYNC", "DENIED", { reason: "cache_secret_guard", issues: fetched.issues.length });
+    return finalize({
+      httpStatus: 422,
+      body: { status: "error", code: "cache_secret_guard", error: es ? "IRIS retuvo la sincronización porque detectó material sensible en los datos de Jira." : "IRIS held the sync because it detected sensitive material in Jira data." },
+    }, secrets);
+  }
 
-  let saved = false;
-  for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {
+  let expected = before.updatedAt;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const saved = await deps.cache.save(actor.organizationId, serialized, expected, actor.email);
+    if (saved.ok) {
+      await audit(actor, "JIRA_SYNC", "SUCCESS", {
+        issues: fetched.issues.length,
+        projects: config.config.projectKeys.length,
+        pages: fetched.pages,
+        skippedOutsideAllowlist: fetched.skipped,
+        guardianHeld: fetched.guardianHeld,
+        truncated: fetched.truncated,
+      });
+      return finalize({ httpStatus: 200, body: dashboardBody({ config, actor, cache, now, language }) }, secrets);
+    }
+    // Conflicto: otra sincronización guardó entretanto. Se conserva la más reciente.
     const current = await deps.cache.load(actor.organizationId);
-    saved = (await deps.cache.save(actor.organizationId, serialized, current.updatedAt, actor.email)).ok;
+    const stored = parseJiraCache(current.value, actor.organizationId, config.config.projectKeys, config.config.siteUrl);
+    if (stored && stored.syncedAt >= cache.syncedAt) {
+      await audit(actor, "JIRA_SYNC", "DENIED", { reason: "cache_conflict", kept: "newer_stored" });
+      return finalize({ httpStatus: 200, body: dashboardBody({ config, actor, cache: stored, now, language }) }, secrets);
+    }
+    expected = current.updatedAt;
   }
-  if (!saved) {
-    await audit(actor, "JIRA_SYNC", "DENIED", { reason: "cache_conflict" });
-    return finalize({ httpStatus: 409, body: { status: "error", error: es ? "Otra sincronización estaba en curso. Inténtalo de nuevo." : "Another sync was running. Try again." } }, secrets);
-  }
-
-  await audit(actor, "JIRA_SYNC", "SUCCESS", {
-    issues: fetched.issues.length,
-    projects: config.config.projectKeys.length,
-    pages: fetched.pages,
-    skippedOutsideAllowlist: fetched.skipped,
-    guardianHeld: fetched.guardianHeld,
-    truncated: fetched.truncated,
-  });
-  return finalize({ httpStatus: 200, body: dashboardBody({ config, actor, cache, now, language }) }, secrets);
+  await audit(actor, "JIRA_SYNC", "DENIED", { reason: "cache_conflict" });
+  return finalize({ httpStatus: 409, body: { status: "error", error: es ? "Otra sincronización estaba en curso. Inténtalo de nuevo." : "Another sync was running. Try again." } }, secrets);
 }
 
 /** Cualquier intento de escritura en la Fase 1: se deniega y se audita. */
@@ -269,4 +321,45 @@ export async function denyJiraWrite(deps: JiraServiceDeps, actor: JiraActor, req
         : "The Jira integration is read-only in Phase 1. Issues are never created, edited, deleted, or transitioned.",
     },
   }, secrets);
+}
+
+export type JiraRateLimitFn = (key: string, limit: number, windowMs: number) => Promise<boolean>;
+
+/**
+ * Lógica del POST /api/iris-jira, sin dependencias de Workers, para poder
+ * probar su comportamiento. Orden: validar cuerpo → escritura (limitada por
+ * usuario, denegada y auditada) → sync (permiso ANTES del límite de la
+ * organización, para que un rol sin permiso no agote el de los demás).
+ */
+export async function handleJiraPostAction(
+  deps: JiraServiceDeps,
+  actor: JiraActor,
+  raw: unknown,
+  rateLimit: JiraRateLimitFn,
+): Promise<JiraServiceResult & { headers?: Record<string, string> }> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { httpStatus: 400, body: { error: "Solicitud inválida." } };
+  }
+  const body = raw as { action?: unknown; language?: unknown };
+  const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
+  const language: "es" | "en" = body.language === "en" ? "en" : "es";
+
+  if (isJiraWriteAction(action)) {
+    if (!(await rateLimit(`iris-jira:write-denied:${actor.email}`, 10, 60 * 1000))) {
+      if (await rateLimit(`iris-jira:write-denied-audit:${actor.email}`, 1, 60 * 1000)) {
+        await deps.audit(actor.email, "JIRA_WRITE_DENIED", RESOURCE, "DENIED", { phase: JIRA_PHASE, reason: "rate_limited" }, actor.organizationId);
+      }
+      return { httpStatus: 429, body: { error: "Demasiadas solicitudes. Espera un minuto.", writeEnabled: false }, headers: { "Retry-After": "60" } };
+    }
+    return denyJiraWrite(deps, actor, action, language);
+  }
+  if (action !== "sync") return { httpStatus: 400, body: { error: "Acción no soportada." } };
+
+  if (decideJiraPermission(actor.role, "sync").allowed) {
+    if (!(await rateLimit(`iris-jira:sync:${actor.organizationId}`, 6, 60 * 1000))) {
+      await deps.audit(actor.email, "JIRA_SYNC", RESOURCE, "DENIED", { phase: JIRA_PHASE, reason: "rate_limited" }, actor.organizationId);
+      return { httpStatus: 429, body: { error: "Demasiadas sincronizaciones. Espera un minuto." }, headers: { "Retry-After": "60" } };
+    }
+  }
+  return syncJiraForOrg(deps, actor, language);
 }

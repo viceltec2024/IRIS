@@ -12,7 +12,6 @@
 
 import {
   JIRA_ISSUE_FIELDS,
-  JIRA_PROJECT_KEY_RE,
   JiraRequestError,
   buildSyncJql,
   classifyJiraStatus,
@@ -27,13 +26,19 @@ import {
 export type JiraFetchResponse = {
   ok: boolean;
   status: number;
+  type?: string;
   headers: { get(name: string): string | null };
   json(): Promise<unknown>;
 };
 
+/**
+ * Cloudflare Workers solo admite redirect "follow" o "manual" ("error" lanza).
+ * Se usa "manual" y cualquier redirección se trata como petición bloqueada:
+ * el token nunca viaja a otro host.
+ */
 export type JiraFetch = (
   url: string,
-  init: { method: "GET"; headers: Record<string, string>; signal?: AbortSignal; redirect?: "error" },
+  init: { method: "GET"; headers: Record<string, string>; signal?: AbortSignal; redirect: "manual" },
 ) => Promise<JiraFetchResponse>;
 
 const ALLOWED_READ_PATHS: RegExp[] = [
@@ -57,11 +62,22 @@ export function buildJiraReadUrl(cloudId: string, path: string, params: Record<s
 }
 
 const MAX_RETRY_WAIT_MS = 5_000;
+export const JIRA_MAX_PAGES = 20;
 
-function retryAfterMs(header: string | null) {
-  const seconds = Number.parseInt(String(header || ""), 10);
-  if (!Number.isFinite(seconds) || seconds <= 0) return 1_000;
-  return Math.min(seconds * 1_000, MAX_RETRY_WAIT_MS);
+export function retryAfterMs(header: string | null, now = Date.now()) {
+  const raw = String(header || "").trim();
+  if (!raw) return 1_000;
+  if (/^\d+$/.test(raw)) {
+    const seconds = Number.parseInt(raw, 10);
+    return seconds > 0 ? Math.min(seconds * 1_000, MAX_RETRY_WAIT_MS) : 1_000;
+  }
+  const at = Date.parse(raw);
+  if (!Number.isFinite(at)) return 1_000;
+  return Math.max(0, Math.min(at - now, MAX_RETRY_WAIT_MS));
+}
+
+function isRedirect(response: JiraFetchResponse) {
+  return response.type === "opaqueredirect" || response.status === 0 || (response.status >= 300 && response.status < 400);
 }
 
 export function createJiraReadClient(input: {
@@ -78,29 +94,34 @@ export function createJiraReadClient(input: {
     const url = buildJiraReadUrl(input.config.cloudId, path, params);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const controller = new AbortController();
+      // El temporizador cubre la petición y la lectura del cuerpo.
       const timer = setTimeout(() => controller.abort(), timeoutMs);
-      let response: JiraFetchResponse;
       try {
-        response = await input.fetchImpl(url, {
-          method: "GET",
-          headers: { Authorization: authorization, Accept: "application/json" },
-          signal: controller.signal,
-          redirect: "error",
-        });
-      } catch {
-        throw new JiraRequestError(controller.signal.aborted ? "timeout" : "network_error");
+        let response: JiraFetchResponse;
+        try {
+          response = await input.fetchImpl(url, {
+            method: "GET",
+            headers: { Authorization: authorization, Accept: "application/json" },
+            signal: controller.signal,
+            redirect: "manual",
+          });
+        } catch {
+          throw new JiraRequestError(controller.signal.aborted ? "timeout" : "network_error");
+        }
+        if (isRedirect(response)) throw new JiraRequestError("blocked_request", response.status);
+        if (response.status === 429 && attempt === 0) {
+          clearTimeout(timer);
+          await sleep(retryAfterMs(response.headers.get("retry-after")));
+          continue;
+        }
+        if (!response.ok) throw new JiraRequestError(classifyJiraStatus(response.status), response.status);
+        try {
+          return await response.json();
+        } catch {
+          throw new JiraRequestError(controller.signal.aborted ? "timeout" : "invalid_response", response.status);
+        }
       } finally {
         clearTimeout(timer);
-      }
-      if (response.status === 429 && attempt === 0) {
-        await sleep(retryAfterMs(response.headers.get("retry-after")));
-        continue;
-      }
-      if (!response.ok) throw new JiraRequestError(classifyJiraStatus(response.status), response.status);
-      try {
-        return await response.json();
-      } catch {
-        throw new JiraRequestError("invalid_response", response.status);
       }
     }
     throw new JiraRequestError("rate_limited", 429);
@@ -112,12 +133,6 @@ export function createJiraReadClient(input: {
       const data = await get("/rest/api/3/myself") as { displayName?: unknown } | null;
       const name = sanitizeJiraText(data?.displayName, 80);
       return { ok: true as const, displayName: name.blocked ? "" : name.text };
-    },
-    async getProject(projectKey: string) {
-      const key = String(projectKey || "").toUpperCase();
-      if (!JIRA_PROJECT_KEY_RE.test(key)) throw new JiraRequestError("blocked_request");
-      const data = await get(`/rest/api/3/project/${key}`) as { key?: unknown; name?: unknown } | null;
-      return { key, name: sanitizeJiraText(data?.name, 120).text };
     },
     async searchJql(params: { jql: string; maxResults: number; nextPageToken?: string }) {
       const data = await get("/rest/api/3/search/jql", {
@@ -148,37 +163,43 @@ export type JiraFetchIssuesResult = {
 
 /**
  * Descarga las incidencias de los proyectos permitidos, paginando con
- * nextPageToken hasta maxIssues o maxPages. Descarta (y cuenta) lo que no
- * pertenezca a la lista permitida.
+ * nextPageToken hasta maxIssues, con un tope fijo de páginas. Descarta (y
+ * cuenta) lo que no pertenezca a la lista permitida. Marca truncated si se
+ * alcanza el máximo con más datos disponibles, si se agota el tope de
+ * páginas o si Jira repite el token.
  */
 export async function fetchAllowedIssues(
   client: Pick<JiraReadClient, "searchJql">,
   config: Pick<JiraConfig, "siteUrl" | "projectKeys" | "maxIssues">,
-  options: { pageSize?: number; maxPages?: number } = {},
+  options: { pageSize?: number; maxPages?: number; secrets?: readonly string[] } = {},
 ): Promise<JiraFetchIssuesResult> {
   const pageSize = options.pageSize ?? 100;
-  const maxPages = options.maxPages ?? Math.ceil(config.maxIssues / pageSize) + 1;
+  const maxPages = Math.min(options.maxPages ?? JIRA_MAX_PAGES, JIRA_MAX_PAGES);
   const jql = buildSyncJql(config.projectKeys);
   const byKey = new Map<string, JiraIssue>();
+  const seenTokens = new Set<string>();
   let skipped = 0;
   let pages = 0;
   let token: string | undefined;
   let truncated = false;
 
-  while (pages < maxPages) {
+  while (true) {
     const page = await client.searchJql({ jql, maxResults: pageSize, nextPageToken: token });
     pages += 1;
-    for (const raw of page.issues) {
-      const issue = mapJiraIssue(raw, { siteUrl: config.siteUrl, allowedProjects: config.projectKeys });
+    for (let index = 0; index < page.issues.length; index += 1) {
+      const issue = mapJiraIssue(page.issues[index], { siteUrl: config.siteUrl, allowedProjects: config.projectKeys, secrets: options.secrets });
       if (!issue) { skipped += 1; continue; }
-      if (byKey.size >= config.maxIssues) { truncated = true; break; }
+      if (byKey.size >= config.maxIssues && !byKey.has(issue.key)) { truncated = true; break; }
       byKey.set(issue.key, issue);
     }
     if (truncated) break;
-    if (page.isLast || !page.nextPageToken) break;
-    if (page.nextPageToken === token) break;
+    const hasMore = !page.isLast && Boolean(page.nextPageToken);
+    if (!hasMore) break;
+    if (byKey.size >= config.maxIssues) { truncated = true; break; }
+    if (seenTokens.has(page.nextPageToken as string)) { truncated = true; break; }
+    if (pages >= maxPages) { truncated = true; break; }
+    seenTokens.add(page.nextPageToken as string);
     token = page.nextPageToken;
-    if (pages >= maxPages) truncated = true;
   }
   const issues = [...byKey.values()];
   return { issues, truncated, pages, skipped, guardianHeld: issues.filter(issue => issue.summaryHeldByGuardian).length };

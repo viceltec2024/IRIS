@@ -4,12 +4,11 @@ import { logAudit, provisionIrisUser } from "../../../lib/authz";
 import { enforceRateLimit } from "../../../lib/rate-limit";
 import { requireOrgContext } from "../../../lib/iris-tenant";
 import { loadSettingCas, saveSettingCas } from "../../../lib/iris-settings-cas";
-import { isJiraWriteAction, jiraCacheKey } from "../../../lib/iris-jira-core";
+import { jiraCacheKey } from "../../../lib/iris-jira-core";
 import type { JiraFetch } from "../../../lib/iris-jira-client";
 import {
-  denyJiraWrite,
   getJiraDashboardView,
-  syncJiraForOrg,
+  handleJiraPostAction,
   type JiraActor,
   type JiraServiceDeps,
 } from "../../../lib/iris-jira-service";
@@ -86,21 +85,14 @@ export async function POST(request: Request) {
   if ("response" in current) return current.response;
   const { actor } = current;
 
-  let body: { action?: unknown; language?: unknown };
-  try { body = await request.json(); } catch { return Response.json({ error: "Solicitud inválida." }, { status: 400 }); }
-  const action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
-  const language = languageFrom(body.language);
-
-  if (isJiraWriteAction(action)) {
-    const denied = await denyJiraWrite(serviceDeps(), actor, action, language);
-    return Response.json(denied.body, { status: denied.httpStatus });
+  try {
+    let raw: unknown;
+    try { raw = await request.json(); } catch { return Response.json({ error: "Solicitud inválida." }, { status: 400 }); }
+    const result = await handleJiraPostAction(serviceDeps(), actor, raw, enforceRateLimit);
+    return Response.json(result.body, { status: result.httpStatus, headers: { "Cache-Control": "no-store", ...(result.headers || {}) } });
+  } catch {
+    // Nunca un 500 sin auditar ni detalles internos en la respuesta.
+    await logAudit(actor.email, "JIRA_SYNC", "jira_integration", "DENIED", { reason: "unexpected_error" }, actor.organizationId).catch(() => undefined);
+    return Response.json({ status: "error", error: "No se pudo completar la operación con Jira." }, { status: 500 });
   }
-  if (action !== "sync") return Response.json({ error: "Acción no soportada." }, { status: 400 });
-
-  if (!(await enforceRateLimit(`iris-jira:sync:${actor.organizationId}`, 6, 60 * 1000))) {
-    await logAudit(actor.email, "JIRA_SYNC", "jira_integration", "DENIED", { reason: "rate_limited" }, actor.organizationId);
-    return Response.json({ error: "Demasiadas sincronizaciones. Espera un minuto." }, { status: 429, headers: { "Retry-After": "60" } });
-  }
-  const result = await syncJiraForOrg(serviceDeps(), actor, language);
-  return Response.json(result.body, { status: result.httpStatus, headers: { "Cache-Control": "no-store" } });
 }

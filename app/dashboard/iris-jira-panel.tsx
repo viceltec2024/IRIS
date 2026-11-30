@@ -155,7 +155,9 @@ export default function IrisJiraPanel({ language }: { language: Language }) {
         <p>{payload.message}</p>
         {payload.connection?.missing?.length ? <p><b>{es ? "Faltan:" : "Missing:"}</b> {payload.connection.missing.join(", ")}</p> : null}
         {payload.connection?.invalid?.length ? <p><b>{es ? "No válidas:" : "Invalid:"}</b> {payload.connection.invalid.join(", ")}</p> : null}
-        <p>{es ? "Configúralas en las variables seguras del backend (ver docs/IRIS-JIRA-INTEGRATION.md)." : "Set them in the backend secure variables (see docs/IRIS-JIRA-INTEGRATION.md)."}</p>
+        {payload.status === "pending" && (payload.connection?.missing?.length || payload.connection?.invalid?.length)
+          ? <p>{es ? "Configúralas en las variables seguras del backend (ver docs/IRIS-JIRA-INTEGRATION.md)." : "Set them in the backend secure variables (see docs/IRIS-JIRA-INTEGRATION.md)."}</p>
+          : null}
       </div>
     </div>}
 
@@ -177,9 +179,9 @@ export default function IrisJiraPanel({ language }: { language: Language }) {
 
       <div className="jira-projects">
         {dashboard.projects.map(project => <article key={project.key}>
-          <header><Kanban weight="duotone" /><strong>{project.key}</strong><em>{project.progressPct}%</em></header>
+          <header><Kanban weight="duotone" /><strong>{project.key}</strong><em title={es ? `Completado en la ventana de ${dashboard.windowDays} días` : `Done in the ${dashboard.windowDays}-day window`}>{project.progressPct}%</em></header>
           <div className="jira-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={project.progressPct} aria-label={`${project.key} ${project.progressPct}%`}><i style={{ width: `${project.progressPct}%` }} /></div>
-          <p>{project.done}/{project.total} {es ? "completadas" : "done"} · {project.inProgress} {es ? "en curso" : "in progress"} · {project.todo} {es ? "por hacer" : "to do"}</p>
+          <p>{project.done}/{project.total} {es ? `completadas (ventana de ${dashboard.windowDays} días)` : `done (${dashboard.windowDays}-day window)`} · {project.inProgress} {es ? "en curso" : "in progress"} · {project.todo} {es ? "por hacer" : "to do"}</p>
           <p>{project.overdue} {es ? "atrasadas" : "overdue"} · {project.openBugs} bugs ({project.criticalOpenBugs} {es ? "críticos" : "critical"})</p>
         </article>)}
       </div>

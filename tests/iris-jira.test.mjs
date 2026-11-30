@@ -31,7 +31,7 @@ import { appendMemory, emptyMemoryStore, parseMemoryStore } from "../lib/iris-me
 const CLOUD = "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
 // Token ficticio construido en tiempo de ejecución para que el escáner de secretos no lo marque.
 const TOKEN = ["AT", "ATT", "3xFfGF0testTokenValue_1234567890abcdef"].join("");
-const SITE = "https://oruidea89.atlassian.net";
+const SITE = "https://example.atlassian.net";
 
 function readyEnv(overrides = {}) {
   return {
@@ -112,9 +112,12 @@ test("config: bearer no exige correo; basic sí", () => {
 
 test("config: la vista pública no expone token, correo, Cloud ID ni ID de organización", () => {
   const result = readJiraConfig(readyEnv());
-  const view = JSON.stringify(publicJiraConnection(result, true));
-  for (const secret of [TOKEN, "svc-iris@example.com", CLOUD, "org-a"]) assert.equal(view.includes(secret), false, secret);
-  assert.equal(publicJiraConnection(result, false).projectKeys.length, 0);
+  for (const canSeeConfigDetails of [true, false]) {
+    const view = JSON.stringify(publicJiraConnection(result, { linkedToThisOrg: true, canSeeConfigDetails }));
+    for (const secret of [TOKEN, "svc-iris@example.com", CLOUD, "org-a"]) assert.equal(view.includes(secret), false, secret);
+  }
+  // Organización no vinculada: ningún dato de configuración.
+  assert.deepEqual(publicJiraConnection(result, { linkedToThisOrg: false, canSeeConfigDetails: true }), { phase: 1, readOnly: true, writeEnabled: false, status: "not_linked", linkedToThisOrg: false });
 });
 
 test("allowlist: normaliza, deduplica y separa claves inválidas", () => {
@@ -142,7 +145,7 @@ test("cliente: solo rutas de lectura permitidas; el /search retirado y las de es
 
 test("cliente: no expone ningún método de escritura", () => {
   const client = createJiraReadClient({ config: readJiraConfig(readyEnv()).config, fetchImpl: async () => { throw new Error("no network"); } });
-  assert.deepEqual(Object.keys(client).sort(), ["checkConnection", "getProject", "searchJql"]);
+  assert.deepEqual(Object.keys(client).sort(), ["checkConnection", "searchJql"]);
 });
 
 test("auth: basic con correo:token y bearer con token", () => {
@@ -267,10 +270,11 @@ test("caché: clave distinta por organización y rechazo de datos de otra organi
   const issue = mapJiraIssue(rawIssue("IRIS-1"), { siteUrl: SITE, allowedProjects: ["IRIS", "OPS"] });
   const other = mapJiraIssue(rawIssue("OPS-1"), { siteUrl: SITE, allowedProjects: ["IRIS", "OPS"] });
   const stored = JSON.stringify({ version: 1, organizationId: "org-a", syncedAt: "x", syncedBy: "y", projectKeys: ["IRIS", "OPS"], truncated: false, issues: [issue, other] });
-  assert.equal(parseJiraCache(stored, "org-b", ["IRIS", "OPS"]), null);
-  assert.equal(parseJiraCache(stored, "org-a", ["IRIS", "OPS"]).issues.length, 2);
-  assert.deepEqual(parseJiraCache(stored, "org-a", ["IRIS"]).issues.map(row => row.key), ["IRIS-1"], "si se quita un proyecto de la lista deja de mostrarse");
-  assert.equal(parseJiraCache("{bad json", "org-a", ["IRIS"]), null);
+  assert.equal(parseJiraCache(stored, "org-b", ["IRIS", "OPS"], SITE), null);
+  assert.equal(parseJiraCache(stored, "org-a", ["IRIS", "OPS"], SITE).issues.length, 2);
+  assert.deepEqual(parseJiraCache(stored, "org-a", ["IRIS"], SITE).issues.map(row => row.key), ["IRIS-1"], "si se quita un proyecto de la lista deja de mostrarse");
+  assert.equal(parseJiraCache("{bad json", "org-a", ["IRIS"], SITE), null);
+  assert.equal(parseJiraCache(stored, "org-a", ["IRIS"], "javascript:alert(1)"), null);
 });
 
 // --- Secretos ---------------------------------------------------------------
@@ -302,7 +306,7 @@ test("ACL: jira_read existe pero no es herramienta por defecto; escritura de Jir
 
 test("Coordinator: preguntas de proyectos van a lectura de Jira sin cambiar las rutas existentes", () => {
   assert.equal(classifyCoordinatorTask("¿Cómo va el proyecto IRIS en Jira?"), "project");
-  assert.equal(classifyCoordinatorTask("muéstrame las tareas atrasadas"), "project");
+  assert.equal(classifyCoordinatorTask("estado de los proyectos en Jira"), "project");
   const decision = decideCoordinatorTask({ question: "Estado de los proyectos" });
   assert.equal(decision.task, "project");
   assert.equal(decision.tool.tool, "jira_read");
@@ -321,7 +325,7 @@ test("Memory: nuevos tipos project_reference y decision; solo referencia", () =>
     title: "Usar token con scopes", note: "Aprobado por el propietario", actorEmail: "owner@iris.local", now: "2026-11-30T00:00:00.000Z",
   });
   assert.equal(record.title, "IRIS-42 · Usar token con scopes");
-  assert.match(record.body, /^https:\/\/oruidea89\.atlassian\.net\/browse\/IRIS-42\n/);
+  assert.match(record.body, /^https:\/\/example\.atlassian\.net\/browse\/IRIS-42\n/);
   assert.deepEqual(record.tags, ["jira", "iris", "decision"]);
   assert.equal(record.promotion, "none");
   const store = appendMemory(emptyMemoryStore(), record);

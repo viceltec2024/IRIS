@@ -16,7 +16,7 @@ const EMAIL = "svc-iris-jira@example.com";
 const BASIC = Buffer.from(`${EMAIL}:${TOKEN}`).toString("base64");
 
 const ENV = {
-  JIRA_SITE_URL: "https://oruidea89.atlassian.net",
+  JIRA_SITE_URL: "https://example.atlassian.net",
   JIRA_CLOUD_ID: CLOUD,
   JIRA_EMAIL: EMAIL,
   JIRA_API_TOKEN: TOKEN,
@@ -70,6 +70,8 @@ function makeHarness({ env = ENV, responses } = {}) {
   let clock = 0;
   const queue = responses ? [...responses] : null;
   const fetchImpl = async (url, init) => {
+    // Igual que Cloudflare Workers: solo "follow" o "manual".
+    if (init.redirect !== "follow" && init.redirect !== "manual") throw new TypeError(`Invalid redirect value: ${init.redirect}`);
     requests.push({ url, init });
     if (queue) {
       const next = queue.shift();
@@ -132,7 +134,7 @@ test("sync de OPERATOR: solo GET a la pasarela, /search/jql, paginación y lista
   assert.equal(h.requests.length, 2, "dos páginas");
   for (const { url, init } of h.requests) {
     assert.equal(init.method, "GET");
-    assert.equal(init.redirect, "error");
+    assert.equal(init.redirect, "manual");
     assert.ok(url.startsWith(`https://api.atlassian.com/ex/jira/${CLOUD}/rest/api/3/search/jql?`), url);
     assert.equal(init.headers.Authorization, `Basic ${BASIC}`);
     assert.match(new URL(url).searchParams.get("jql"), /^project in \("IRIS", "OPS"\)/);
@@ -173,9 +175,10 @@ test("aislamiento: otra organización no ve datos, no sincroniza y no escribe ca
 
   const viewB = await getJiraDashboardView(h.deps, actor("OWNER", "org-b", "owner@b.com"));
   assert.equal(viewB.body.status, "not_linked");
-  assert.equal(viewB.body.dashboard, undefined);
-  assert.deepEqual(viewB.body.connection.projectKeys, [], "ni siquiera ve las claves de proyecto");
-  assert.equal(JSON.stringify(viewB.body).includes("IRIS-1"), false);
+  assert.deepEqual(Object.keys(viewB.body).sort(), ["message", "phase", "readOnly", "status", "writeEnabled"], "respuesta mínima");
+  for (const leaked of ["IRIS-1", '"IRIS"', '"OPS"', "OPS", "example.atlassian.net", "basic", "projectKeys", "siteUrl"]) {
+    assert.equal(JSON.stringify(viewB.body).includes(leaked), false, leaked);
+  }
 
   const syncB = await syncJiraForOrg(h.deps, actor("OWNER", "org-b", "owner@b.com"));
   assert.equal(syncB.httpStatus, 403);
@@ -190,10 +193,14 @@ test("aislamiento: otra organización no ve datos, no sincroniza y no escribe ca
 });
 
 test("configuración incompleta: pending, sin llamadas a Jira y sin inventar valores", async () => {
-  const h = makeHarness({ env: { ...ENV, JIRA_ORG_ID: "", JIRA_PROJECT_ALLOWLIST: "" } });
+  const h = makeHarness({ env: { ...ENV, JIRA_API_TOKEN: "", JIRA_PROJECT_ALLOWLIST: "" } });
   const view = await getJiraDashboardView(h.deps, actor("OWNER"));
   assert.equal(view.body.status, "pending");
-  assert.deepEqual(view.body.connection.missing.sort(), ["JIRA_ORG_ID", "JIRA_PROJECT_ALLOWLIST"]);
+  assert.deepEqual(view.body.connection.missing.sort(), ["JIRA_API_TOKEN", "JIRA_PROJECT_ALLOWLIST"], "el OWNER de la organización vinculada ve los nombres pendientes");
+  const noOrg = makeHarness({ env: { ...ENV, JIRA_ORG_ID: "" } });
+  const anyOwner = await getJiraDashboardView(noOrg.deps, actor("OWNER"));
+  assert.equal(anyOwner.body.status, "pending");
+  assert.equal(anyOwner.body.connection.missing, undefined, "sin vinculación, ningún cliente ve la configuración de la plataforma");
   const sync = await syncJiraForOrg(h.deps, actor("OWNER"));
   assert.equal(sync.httpStatus, 409);
   assert.equal(h.requests.length, 0);
@@ -275,14 +282,14 @@ test("límite de incidencias: recorta y lo marca", async () => {
 
 // --- Comprobaciones estáticas de la ruta, el cliente y el panel -------------
 
-test("ruta /api/iris-jira: sesión, organización, rate limit y bloqueo de escritura", () => {
+test("ruta /api/iris-jira: sesión, organización, rate limit y lógica delegada al servicio", () => {
   const route = readFileSync(new URL("../app/api/iris-jira/route.ts", import.meta.url), "utf8");
   assert.match(route, /getChatGPTUser/);
   assert.match(route, /user\.status !== "ACTIVE"/);
   assert.match(route, /requireOrgContext/);
   assert.match(route, /enforceRateLimit\(`iris-jira:view:/);
-  assert.match(route, /enforceRateLimit\(`iris-jira:sync:/);
-  assert.match(route, /isJiraWriteAction\(action\)[\s\S]{0,80}denyJiraWrite/);
+  assert.match(route, /handleJiraPostAction\(serviceDeps\(\), actor, raw, enforceRateLimit\)/);
+  assert.match(route, /unexpected_error/, "errores inesperados auditados");
   assert.doesNotMatch(route, /export async function (PUT|PATCH|DELETE)/);
 });
 

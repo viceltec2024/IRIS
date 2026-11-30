@@ -47,15 +47,26 @@ export type CoordinatorSnapshot = {
   isolationClaim: string;
 };
 
+const PROJECT_WORD_RE = /\b(proyectos?|projects?)\b/i;
+const PROJECT_STATUS_RE = /\b(estado|status|progreso|progress|avance|atrasad[oa]s?|overdue|vencid[oa]s?|bugs?|sprints?|backlog)\b/i;
+
+export function isProjectStatusQuestion(text: string) {
+  if (/\bjira\b/i.test(text)) return true;
+  return PROJECT_WORD_RE.test(text) && PROJECT_STATUS_RE.test(text);
+}
+
 export function classifyCoordinatorTask(question: string): CoordinatorTaskKind {
   const text = question.trim();
   if (/\b(voz|habla|speak|tts|elevenlabs)\b/i.test(text)) return "voice";
   if (/\b(misi[oó]n|mission|objetivo)\b/i.test(text)) return "mission";
   if (/\b(crea(?:r)?|create).{0,40}\b(agente|agent)\b/i.test(text)) return "creator";
-  if (/\b(jira|proyectos?|projects?|sprints?|backlog)\b/i.test(text) || /\btareas?\s+(pendientes|atrasadas|vencidas|completadas)\b/i.test(text)) return "project";
   if (/\b(proveedor|provider|openai|muse|elevenlabs)\b/i.test(text)) return "probe";
   const route = routeIrisTextRequest({ question: text });
   if (route.kind === "edit") return "edit";
+  // Se evalúa al final para no reenrutar consultas que antes eran voice,
+  // mission, creator, probe o edit. Solo menciones explícitas de Jira o de
+  // proyectos junto a una palabra de estado.
+  if (isProjectStatusQuestion(text)) return "project";
   return "ask";
 }
 
