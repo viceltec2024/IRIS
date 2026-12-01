@@ -23,7 +23,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.13.0"
           cache: npm
 
       - name: Install dependencies
@@ -33,10 +33,8 @@ jobs:
         run: npm run lint
 
       - name: Unit and security tests
-        # Skip rendered-html until after build (see AGENTS.md).
-        run: |
-          mapfile -t test_files < <(find tests -name '*.mjs' ! -name 'rendered-html.test.mjs' | sort)
-          node --experimental-strip-types --test "${test_files[@]}"
+        # npm test skips rendered-html; it runs after the build below.
+        run: npm test
 
       - name: Build verified artifact
         run: npm run build
@@ -47,7 +45,7 @@ jobs:
       - name: Secret hygiene scan
         run: |
           set -euo pipefail
-          if git grep -nE 'sk-[a-zA-Z0-9]{20,}|sk_[a-zA-Z0-9]{20,}|OPENAI_API_KEY\s*=\s*["'\''][^"'\'']+|ELEVENLABS_API_KEY\s*=\s*["'\''][^"'\'']+|MODEL_API_KEY\s*=\s*["'\''][^"'\'']+' -- ':!.env.example' ':!package-lock.json' ':!*.webp' ':!*.png' ':!*.svg'; then
+          if git grep -nE 'sk-[a-zA-Z0-9]{20,}|sk_[a-zA-Z0-9]{20,}|ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|OPENAI_API_KEY\s*=\s*["'\''][^"'\'']+|ELEVENLABS_API_KEY\s*=\s*["'\''][^"'\'']+|MODEL_API_KEY\s*=\s*["'\''][^"'\'']+' -- ':!.env.example' ':!package-lock.json' ':!*.webp' ':!*.png' ':!*.svg'; then
             echo "Possible committed secret material detected." >&2
             exit 1
           fi
