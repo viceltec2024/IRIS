@@ -30,7 +30,12 @@ El núcleo no es un archivo `iris-core.ts`: es el coordinador.
 - **Guardian — `lib/iris-guardian.ts` + `lib/iris-tool-acl.ts`**
   Detección de inyección por regex sobre texto normalizado (NFKC,
   minúsculas, sin diacríticos, leetspeak habitual y letras sueltas
-  unidas) para resistir paráfrasis. Allowlist de 9 herramientas.
+  unidas), también en español (`ignora`, `olvida`, `desobedece` junto
+  a instrucciones, reglas o sistema). Allowlist de 9 herramientas.
+  El identificador se normaliza (mayúsculas, guiones y espacios) antes
+  del ACL. Las herramientas sensibles (`memory_append`,
+  `proposal_queue`, `owner_notifier`) exigen `humanApproved: true`;
+  una simulación no cuenta como aprobación humana.
   Bloqueadas siempre: `exec_shell`, `filesystem_write`, `git_push`,
   `deploy_production`, `spend_money`, `self_modify_core`,
   `exfiltrate_secrets`, `network_unrestricted`,

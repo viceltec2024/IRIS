@@ -6,6 +6,7 @@
  */
 
 import { MUSE_BASE_URL, MUSE_EDIT_MODEL, museApiKey } from "./iris-muse.ts";
+import { redactSecrets } from "./iris-secret-hygiene.ts";
 
 export type ProviderProbeId = "openai" | "muse" | "elevenlabs" | "cloudflare_ai" | "local";
 
@@ -70,7 +71,7 @@ export async function probeOpenAI(env: ProviderProbeEnv, now = new Date().toISOS
       endpoint,
       configured: true,
       status: "live_failed",
-      detail: error instanceof Error ? error.message : "OpenAI network error",
+      detail: redactSecrets(error instanceof Error ? error.message : "OpenAI network error"),
       checkedAt: now,
     };
   }
@@ -120,7 +121,7 @@ export async function probeMuse(env: ProviderProbeEnv, now = new Date().toISOStr
       endpoint: MUSE_BASE_URL,
       configured: true,
       status: "live_failed",
-      detail: error instanceof Error ? error.message : "Muse network error",
+      detail: redactSecrets(error instanceof Error ? error.message : "Muse network error"),
       checkedAt: now,
     };
   }
@@ -169,7 +170,7 @@ export async function probeElevenLabs(env: ProviderProbeEnv, now = new Date().to
       endpoint,
       configured: true,
       status: "live_failed",
-      detail: error instanceof Error ? error.message : "ElevenLabs network error",
+      detail: redactSecrets(error instanceof Error ? error.message : "ElevenLabs network error"),
       checkedAt: now,
     };
   }

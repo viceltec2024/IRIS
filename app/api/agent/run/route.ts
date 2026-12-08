@@ -7,6 +7,7 @@ import { parseAskIncident, resolveIrisAsk } from "../../../../lib/iris-ask";
 import { detectPromptInjection, guardConversation } from "../../../../lib/iris-guardian";
 import { isEditAssistRequest, localMuseEditFallback, museApiKey, runMuseEditAgent } from "../../../../lib/iris-muse";
 import { routeIrisTextRequest } from "../../../../lib/iris-model-router";
+import { redactSecrets } from "../../../../lib/iris-secret-hygiene";
 
 export const dynamic = "force-dynamic";
 
@@ -200,7 +201,7 @@ For general knowledge (science, history, people, places), call lookup_wikipedia 
           input.push({
             type: "function_call_output",
             call_id: call.call_id,
-            output: JSON.stringify({ error: error instanceof Error ? error.message : "Tool failed" }),
+            output: JSON.stringify({ error: redactSecrets(error instanceof Error ? error.message : "Tool failed").slice(0, 300) }),
           });
         }
       }

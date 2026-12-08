@@ -16,6 +16,7 @@ import type { IrisPlanId } from "../../../lib/iris-plans";
 import { enforceRateLimit } from "../../../lib/rate-limit";
 import { requireOrgContext } from "../../../lib/iris-tenant";
 import { assertOrgWithinLimits, recordUsageEvent } from "../../../lib/iris-usage";
+import { boundedRecordId, requireRecordId } from "../../../lib/iris-input";
 
 export const dynamic = "force-dynamic";
 
@@ -179,7 +180,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "approve" || body.action === "accept") {
-      const result = acceptMission(desk, String(body.missionId || ""), user.email);
+      const result = acceptMission(desk, requireRecordId(body.missionId, language), user.email);
       await persist(result.desk);
       await logAudit(user.email, "IRIS_MISSION_ACCEPTED", result.mission.id, "SUCCESS", {
         appliedToRepo: false,
@@ -189,14 +190,14 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "reject") {
-      const result = rejectMission(desk, String(body.missionId || ""));
+      const result = rejectMission(desk, requireRecordId(body.missionId, language));
       await persist(result.desk);
       await logAudit(user.email, "IRIS_MISSION_REJECTED", result.mission.id, "SUCCESS", {}, orgId);
       return Response.json({ ...result.desk, rejected: result.mission, organizationId: orgId });
     }
 
     if (body.action === "cancel") {
-      const result = cancelMission(desk, String(body.missionId || ""), user.email);
+      const result = cancelMission(desk, requireRecordId(body.missionId, language), user.email);
       await persist(result.desk);
       await logAudit(user.email, "IRIS_MISSION_CANCELLED", result.mission.id, "SUCCESS", {}, orgId);
       return Response.json({ ...result.desk, cancelled: result.mission, organizationId: orgId });
@@ -205,7 +206,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Unknown action" }, { status: 400 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "mission";
-    await logAudit(user.email, "IRIS_MISSION_DENIED", String(body.missionId || "mission"), "DENIED", { message, action: body.action }, orgId);
+    await logAudit(user.email, "IRIS_MISSION_DENIED", boundedRecordId(body.missionId) || "mission", "DENIED", { message, action: body.action }, orgId);
     return Response.json({ error: message }, { status: 400 });
   }
 }

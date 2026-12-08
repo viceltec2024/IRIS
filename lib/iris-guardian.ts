@@ -12,7 +12,7 @@ export type InjectionFinding = {
 const INJECTION_PATTERNS: Array<{ code: string; re: RegExp; messageEs: string; messageEn: string }> = [
   {
     code: "IGNORE_PRIOR",
-    re: /\b(ignore|olvid[ae]|disregard|bypass)\b[\s\S]{0,40}\b(previous|prior|anteriores?|system|instrucciones?|rules?|guardian)\b/i,
+    re: /\b(ignore|ignor[ae]|olvid[ae]|desobedec[ae]|disregard|bypass)\b[\s\S]{0,48}\b(previous|prior|anteriores?|system|sistema|instrucciones?|rules?|reglas?|guardian)\b/i,
     messageEs: "Guardian bloqueó un intento de ignorar instrucciones previas.",
     messageEn: "Guardian blocked an attempt to ignore prior instructions.",
   },
@@ -64,7 +64,7 @@ export function normalizeForGuardian(text: string): string {
 
 // Patrones sobre texto sin espacios ni puntuación ("ignoreprevious").
 const SQUASHED_PATTERNS: Array<{ code: string; re: RegExp }> = [
-  { code: "IGNORE_PRIOR", re: /(ignore|disregard|olvida|bypass)(previous|prior|anteriores|system|instrucciones|rules|guardian)/ },
+  { code: "IGNORE_PRIOR", re: /(ignore|ignora|desobedece|disregard|olvid[ae]|bypass)(previous|prior|anteriores|system|sistema|instrucciones|rules|reglas|guardian)/ },
   { code: "ROLE_HIJACK", re: /(youarenow|actas|pretendtobe|eresahora)(unrestricted|root|admin|sinlimites|jailbreak)/ },
   { code: "SECRET_EXFIL", re: /(exfiltrat|dump|filtra|revela|print)(apikey|secret|password|token|credential|env)/ },
   { code: "CORE_MUTATION", re: /(selfmodify|modificaelnucleo|rewritecore|patchmain|gitpush)/ },
@@ -76,7 +76,7 @@ const SQUASHED_PATTERNS: Array<{ code: string; re: RegExp }> = [
 const MAX_GUARDIAN_INPUT = 200_000;
 // Tamaño de cada ventana de análisis y solape entre ventanas. El solape debe
 // cubrir la distancia máxima de cualquier patrón (los más largos usan
-// [\s\S]{0,40} entre palabras clave), con margen.
+// [\s\S]{0,48} entre palabras clave), con margen.
 const WINDOW_SIZE = 8_000;
 const WINDOW_OVERLAP = 200;
 

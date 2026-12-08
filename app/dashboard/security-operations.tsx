@@ -9,6 +9,7 @@ import IrisCreatorPanel from "./iris-creator-panel";
 import IrisMarketPanel from "./iris-market-panel";
 import IrisMissionPanel from "./iris-mission-panel";
 import IrisOrgPanel from "./iris-org-panel";
+import IrisProviderStatus from "./iris-provider-status";
 import { Language, text } from "./dashboard-i18n";
 import { buildLiveIncidents, emptyLiveIncident, liveConnectionLine, liveIntelligence, liveSocMetrics, liveWorkers, relativeTime, type LiveIncident, type LivePurchase } from "../../lib/iris-live-soc";
 import { IRIS_AGENT_SCRIPT_VERSION, irisAgentShellCommand } from "../../lib/iris-device-view";
@@ -98,7 +99,12 @@ export default function SecurityOperations({
   const [marketLive, setMarketLive] = useState(false);
   const [liveAuditCount, setLiveAuditCount] = useState(auditCount);
   const [agentOrigin, setAgentOrigin] = useState(initialAgentOrigin);
+  const [securityError, setSecurityError] = useState("");
+  const [queueError, setQueueError] = useState("");
+  const [pendingAgents, setPendingAgents] = useState<Array<{ id: string; name: string; specialty: string }>>([]);
+  const [pendingMissions, setPendingMissions] = useState<Array<{ id: string; objective: string; status: string }>>([]);
   const loadSecurityStateRef = useRef<() => void>(() => undefined);
+  const loadQueuesRef = useRef<() => void>(() => undefined);
 
   const rebuildIncidents = useCallback((nextAlerts: SecurityAlert[], nextDevices: Device[], nextPurchases: LivePurchase[], saved: { incidentId: string; status: Incident["status"] }[], nextLanguage: Language) => {
     const next = buildLiveIncidents({
@@ -119,7 +125,11 @@ export default function SecurityOperations({
   const waitingForAgent = devices.some(device => device.status !== "ONLINE");
 
   useEffect(() => {
-    const loadSecurityState = () => void fetch("/api/security-state").then(response => response.json()).then((data: {
+    const loadSecurityState = () => void fetch("/api/security-state").then(async response => {
+      const data = await response.json();
+      if (!response.ok) throw new Error("security");
+      return data;
+    }).then((data: {
       incidents?: { incidentId: string; status: Incident["status"] }[];
       devices?: Device[];
       actions?: ResponseAction[];
@@ -147,8 +157,9 @@ export default function SecurityOperations({
       if (data.wallet) setWallet(data.wallet);
       if (data.agentOrigin) setAgentOrigin(data.agentOrigin);
       rebuildIncidents(nextAlerts, nextDevices, nextPurchases, data.incidents || [], language);
+      setSecurityError("");
       setLastUpdate(language === "es" ? "ahora mismo" : "just now");
-    }).catch(() => undefined);
+    }).catch(() => setSecurityError(language === "es" ? "No se pudo actualizar el estado de seguridad. Los datos en pantalla pueden estar viejos." : "Security state could not be refreshed. The data on screen may be stale."));
     loadSecurityStateRef.current = loadSecurityState;
     loadSecurityState();
     const refreshTimer = window.setInterval(loadSecurityState, waitingForAgent ? 8_000 : 30_000);
@@ -163,6 +174,42 @@ export default function SecurityOperations({
     const marketTimer = window.setInterval(loadMarket, 30_000);
     return () => window.clearInterval(marketTimer);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadQueues = () => {
+      void Promise.all([
+        fetch("/api/iris-mission", { cache: "no-store" }),
+        fetch("/api/iris-creator?view=pending", { cache: "no-store" }),
+      ]).then(async ([missionResponse, creatorResponse]) => {
+        if (!missionResponse.ok || !creatorResponse.ok) throw new Error("queue");
+        const missions = await missionResponse.json() as { missions?: Array<{ id: string; objective?: string; status?: string }> };
+        const creator = await creatorResponse.json() as { pendingAgents?: Array<{ id: string; name?: string; specialty?: string }> };
+        if (cancelled) return;
+        const waiting = new Set(["executed", "awaiting_approval", "verified"]);
+        setPendingMissions((missions.missions || []).filter(item => item.status && waiting.has(item.status)).slice(0, 12).map(item => ({
+          id: item.id,
+          objective: String(item.objective || "").slice(0, 160),
+          status: String(item.status),
+        })));
+        setPendingAgents((creator.pendingAgents || []).slice(0, 12).map(item => ({
+          id: item.id,
+          name: item.name || item.id,
+          specialty: item.specialty || "",
+        })));
+        setQueueError("");
+      }).catch(() => {
+        if (!cancelled) setQueueError(language === "es" ? "No se pudo cargar la cola de agentes y misiones." : "The agent and mission queue could not be loaded.");
+      });
+    };
+    loadQueuesRef.current = loadQueues;
+    loadQueues();
+    const queueTimer = window.setInterval(loadQueues, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(queueTimer);
+    };
+  }, [language]);
 
   useEffect(() => {
     const applyHash = () => {
@@ -192,6 +239,7 @@ export default function SecurityOperations({
 
   const visible = useMemo(() => incidents.filter(i => filter === "All" || i.severity === filter), [incidents, filter]);
   const open = incidents.filter(i => i.status !== "Contained").length;
+  const approvalTotal = open + pendingAgents.length + pendingMissions.length;
   const metrics = liveSocMetrics(devices);
   const onlineDevices = devices.filter(device => device.status === "ONLINE" && device.provenance !== "UNVERIFIED");
   const averageHealth = metrics.averageHealth;
@@ -332,7 +380,7 @@ export default function SecurityOperations({
         <button className={section === "creator" ? "active" : ""} onClick={() => setSection("creator")}><Robot /> IRIS Creator</button>
         <button className={section === "mission" ? "active" : ""} onClick={() => setSection("mission")}><Flag /> {language === "es" ? "Misiones · Evals" : "Missions · Evals"}</button>
         <button className={section === "org" ? "active" : ""} onClick={() => setSection("org")}><Buildings /> {language === "es" ? "Organización" : "Organization"}</button>
-        <button className={section === "approvals" ? "active" : ""} onClick={() => setSection("approvals")}><ShieldCheck /> {t("approvals")} <b>{open}</b></button>
+        <button className={section === "approvals" ? "active" : ""} onClick={() => setSection("approvals")}><ShieldCheck /> {t("approvals")} <b>{approvalTotal}</b></button>
         <button className={section === "audit" ? "active" : ""} onClick={() => setSection("audit")}><LockKey /> {t("audit")} <b>{liveAuditCount}</b></button>
         {user.role === "ADMIN" && <a href="/admin/users"><UsersThree /> {t("access")}</a>}
       </nav>
@@ -340,7 +388,8 @@ export default function SecurityOperations({
     </aside>
 
     <section className="soc-main">
-      <header className="soc-header"><div><p>{t("command")}</p><h1>{{ operations: t("securityOperations"), alerts: language === "es" ? "Centro de alertas reales" : "Real alert center", incidents: t("incidentResponse"), intelligence: t("threatIntelligence"), devices: language === "es" ? "Dispositivos protegidos" : "Protected devices", chain: "IRIS Chain", market: language === "es" ? "Bolsa en vivo" : "Live market", creator: "IRIS Creator", mission: language === "es" ? "Misiones y evaluaciones" : "Missions and evaluations", org: language === "es" ? "Organización y plan" : "Organization and plan", approvals: t("approvalCenter"), audit: t("audit") }[section]}</h1><span><i /> {connectionLine} · {t("updated")} {lastUpdate}</span></div><div className="header-actions"><div className="language-switch" aria-label="Language"><button className={language === "en" ? "active" : ""} onClick={() => changeLanguage("en")}>EN</button><button className={language === "es" ? "active" : ""} onClick={() => changeLanguage("es")}>ES</button></div><button aria-label="Refresh data" onClick={() => { loadSecurityStateRef.current(); setLastUpdate(t("now")); }}><Pulse /></button><button aria-label="Open real alerts" onClick={() => setSection("alerts")}><Bell /><b>{activeAlerts.length}</b></button><a href={signOutPath}><SignOut /> {t("signOut")}</a></div></header>
+      <header className="soc-header"><div><p>{t("command")}</p><h1>{{ operations: t("securityOperations"), alerts: language === "es" ? "Centro de alertas reales" : "Real alert center", incidents: t("incidentResponse"), intelligence: t("threatIntelligence"), devices: language === "es" ? "Dispositivos protegidos" : "Protected devices", chain: "IRIS Chain", market: language === "es" ? "Bolsa en vivo" : "Live market", creator: "IRIS Creator", mission: language === "es" ? "Misiones y evaluaciones" : "Missions and evaluations", org: language === "es" ? "Organización y plan" : "Organization and plan", approvals: t("approvalCenter"), audit: t("audit") }[section]}</h1><span><i /> {connectionLine} · {t("updated")} {lastUpdate}</span></div><div className="header-actions"><div className="language-switch" aria-label="Language"><button className={language === "en" ? "active" : ""} onClick={() => changeLanguage("en")}>EN</button><button className={language === "es" ? "active" : ""} onClick={() => changeLanguage("es")}>ES</button></div><button aria-label="Refresh data" onClick={() => { loadSecurityStateRef.current(); loadQueuesRef.current(); setLastUpdate(t("now")); }}><Pulse /></button><button aria-label="Open real alerts" onClick={() => setSection("alerts")}><Bell /><b>{activeAlerts.length}</b></button><a href={signOutPath}><SignOut /> {t("signOut")}</a></div>      </header>
+      {securityError && <p className="soc-inline-error" role="alert">{securityError}</p>}
 
       {waitingDevice && reconnectCommand && <section className="ops-reconnect">
         <div>
@@ -362,6 +411,7 @@ export default function SecurityOperations({
       </section>
 
       <div className="provenance-legend"><span><b>REAL</b>{language === "es" ? "Reportado por un agente autorizado" : "Reported by an authorized agent"}</span><span><b>EN VIVO</b>{language === "es" ? "Wallet, bolsa o compras pendientes" : "Wallet, market, or pending purchases"}</span><span><b>NO VERIFICADO</b>{language === "es" ? "Sin reporte del agente" : "No agent report"}</span></div>
+      <IrisProviderStatus language={language} />
 
       <section className="agent-live-monitor">
         <div className="module-toolbar">
@@ -433,7 +483,25 @@ export default function SecurityOperations({
 
       {approvalOpen && selected.id && <div className="approval-backdrop" role="presentation" onMouseDown={() => setApprovalOpen(false)}><section className="approval-dialog" role="dialog" aria-modal="true" aria-labelledby="approval-title" onMouseDown={event => event.stopPropagation()}><button className="approval-close" aria-label={t("cancel")} onClick={() => setApprovalOpen(false)}><X /></button><span className="approval-icon"><ShieldCheck weight="duotone" /></span><p>{t("approvalRequired")}</p><h2 id="approval-title">{t("authorize")} {selectedView.title}</h2><div className="approval-list">{selectedView.actions.map(action=><span key={action}><CheckCircle weight="fill" />{action}</span>)}</div><div className="demo-warning"><Warning weight="fill" /><span><strong>{t("secureConfirmation")}</strong>{t("simulationOnly")}</span></div><div className="approval-actions"><button onClick={() => void decide("reject")}>{language === "es" ? "Rechazar" : "Reject"}</button><button onClick={() => void decide("approve")}><ShieldCheck /> {t("approveSimulation")}</button></div></section></div>}
 
-      {section === "approvals" && <section className="module-panel approvals-view"><div className="module-toolbar"><div><h2>{t("pendingApprovals")}</h2><p>{t("approvalExplain")}</p></div><span className="audit-total">{open}</span></div><div className="approval-queue">{incidents.filter(i => i.status !== "Contained").map(i => { const v=localized(i); return <article key={i.id}><span className={`severity ${i.severity.toLowerCase()}`}><Warning weight="fill" /></span><div><strong>{v.title}</strong><p>{i.id} · {i.subject}</p><small>{v.actions.length} {language === "es" ? "acciones propuestas" : "proposed actions"}</small></div><button onClick={() => { selectIncident(i); setApprovalOpen(true); }}>{t("review")}</button></article>})}{open === 0 && <p className="empty-approvals"><CheckCircle weight="fill" />{t("noPending")}</p>}</div></section>}
+      {section === "approvals" && <section className="module-panel approvals-view">
+        <div className="module-toolbar"><div><h2>{t("pendingApprovals")}</h2><p>{language === "es" ? "Incidentes, agentes de Creator y misiones esperan tu decisión. Nada se activa solo." : "Incidents, Creator agents, and missions wait for your decision. Nothing activates on its own."}</p></div><span className="audit-total">{approvalTotal}</span></div>
+        {queueError && <p className="soc-inline-error" role="alert">{queueError}</p>}
+        <div className="approval-queue">
+          <p className="approval-group-label">{language === "es" ? "Incidentes" : "Incidents"}</p>
+          {incidents.filter(item => item.status !== "Contained").map(item => {
+            const view = localized(item);
+            return <article key={item.id}><span className={`severity ${item.severity.toLowerCase()}`}><Warning weight="fill" /></span><div><strong>{view.title}</strong><p>{item.id} · {item.subject}</p><small>{view.actions.length} {language === "es" ? "acciones propuestas" : "proposed actions"}</small></div><button onClick={() => { selectIncident(item); setSection("incidents"); setApprovalOpen(true); }}>{t("review")}</button></article>;
+          })}
+          {open === 0 && <p className="empty-approvals approval-quiet"><CheckCircle weight="fill" />{language === "es" ? "Sin incidentes abiertos." : "No open incidents."}</p>}
+          <p className="approval-group-label">{language === "es" ? "Agentes por aprobar" : "Agents waiting for approval"}</p>
+          {pendingAgents.map(agent => <article key={agent.id}><span className="severity medium"><Robot weight="fill" /></span><div><strong>{agent.name}</strong><p>{agent.specialty || agent.id}</p><small>{language === "es" ? "Espera aprobación humana" : "Waiting for human approval"}</small></div><button type="button" onClick={() => setSection("creator")}>{language === "es" ? "Abrir Creator" : "Open Creator"}</button></article>)}
+          {pendingAgents.length === 0 && <p className="empty-approvals approval-quiet"><CheckCircle weight="fill" />{language === "es" ? "Ningún agente espera aprobación." : "No agent is waiting for approval."}</p>}
+          <p className="approval-group-label">{language === "es" ? "Misiones por aceptar" : "Missions waiting for acceptance"}</p>
+          {pendingMissions.map(mission => <article key={mission.id}><span className="severity medium"><Flag weight="fill" /></span><div><strong>{mission.objective || mission.id}</strong><p>{mission.status}</p><small>{language === "es" ? "La aceptación humana no aplica cambios al repositorio." : "Human acceptance does not apply repository changes."}</small></div><button type="button" onClick={() => setSection("mission")}>{language === "es" ? "Abrir misiones" : "Open missions"}</button></article>)}
+          {pendingMissions.length === 0 && <p className="empty-approvals approval-quiet"><CheckCircle weight="fill" />{language === "es" ? "Ninguna misión espera aceptación." : "No mission is waiting for acceptance."}</p>}
+          {approvalTotal === 0 && !queueError && <div className="empty-alerts"><CheckCircle weight="fill" /><h3>{language === "es" ? "Nada espera tu aprobación" : "Nothing is waiting for your approval"}</h3><p>{language === "es" ? "Cuando haya un incidente, un agente diseñado o una misión ejecutada, aparece en una de estas tres colas." : "When there is an incident, a designed agent, or an executed mission, it shows up in one of these three queues."}</p></div>}
+        </div>
+      </section>}
 
       {section === "devices" && <section className="module-panel devices-view">
         <div className="module-toolbar"><div><h2>{language === "es" ? "Protección real de dispositivos" : "Real device protection"}</h2><p>{language === "es" ? "IRIS verifica controles, aplicaciones y cambios mediante el agente autorizado." : "IRIS verifies controls, applications, and changes through the authorized agent."}</p></div><button className="add-device" onClick={createDeviceEnrollment} disabled={creatingDevice}><Plus />{creatingDevice ? (language === "es" ? "Creando…" : "Creating…") : (language === "es" ? "Registrar mi Mac" : "Register my Mac")}</button></div>

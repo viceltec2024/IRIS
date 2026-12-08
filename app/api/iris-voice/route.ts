@@ -21,7 +21,12 @@ export async function GET() {
   const identity = await getChatGPTUser();
   if (!identity) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const { apiKey, voiceId } = voiceBindings();
-  return Response.json({ tts: Boolean(apiKey && voiceId), provider: "elevenlabs" });
+  const configured = Boolean(apiKey && voiceId);
+  return Response.json({
+    tts: configured,
+    provider: configured ? "elevenlabs" : "browser",
+    liveVerified: false,
+  });
 }
 
 export async function POST(request: Request) {

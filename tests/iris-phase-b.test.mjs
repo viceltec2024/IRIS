@@ -48,7 +48,10 @@ test("secret hygiene redacts and rejects provider key material", () => {
   assert.equal(assertNoSecretsInPayload({ ok: true, plan: "starter" }), true);
   assert.throws(() => assertNoSecretsInPayload({ key: fakeOpenAiShape }));
   assert.equal(maskSecretPresence("").configured, false);
-  assert.equal(maskSecretPresence("abcd1234xyz").configured, true);
+  const masked = maskSecretPresence("abcd1234xyz");
+  assert.equal(masked.configured, true);
+  assert.equal(masked.hint, null);
+  assert.equal(JSON.stringify(masked).includes("abcd"), false);
 });
 
 test("invite roles never allow OWNER via invite", () => {
