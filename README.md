@@ -113,6 +113,13 @@ node --experimental-strip-types --test tests/*.mjs
 Omitir `tests/rendered-html.test.mjs` hasta después de `npm run build`,
 como indica `AGENTS.md`.
 
+## Iris Security (Solana, devnet)
+
+Prototipo aparte de un token con transferencias confidenciales
+(saldos y montos cifrados) en Solana Token-2022, solo en devnet o en un
+validador local. No oculta remitente ni destinatario. Ver
+[`iris-security/README.md`](iris-security/README.md).
+
 ## Límites honestos (no prometer más)
 
 - No hay cron de Sites todavía: el tick se drena al abrir el panel de

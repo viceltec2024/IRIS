@@ -1,0 +1,7 @@
+{
+  "name": "Iris Security",
+  "symbol": "IRIS",
+  "description": "Prototipo en devnet de Solana: token Token-2022 con transferencias confidenciales (saldos y montos cifrados). No oculta remitente ni destinatario. Sin valor real.",
+  "image": "https://raw.githubusercontent.com/viceltec2024/IRIS/main/public/assets/iris-token.svg",
+  "external_url": "https://github.com/viceltec2024/IRIS/tree/main/iris-security"
+}

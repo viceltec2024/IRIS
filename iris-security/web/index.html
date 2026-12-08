@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iris Security · IRIS (devnet)</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; --bg:#0b0f17; --card:#121a26; --line:#223047; --txt:#e6edf6; --muted:#8a9bb3; --acc:#5ad1c8; --warn:#f2b84b; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  main { max-width:960px; margin:0 auto; padding:24px 16px 64px; }
+  header h1 { margin:0; font-size:26px; } header p { margin:4px 0 0; color:var(--muted); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--warn); color:var(--warn); font-size:12px; margin-left:8px; vertical-align:middle; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; margin-top:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; min-width:0; }
+  .card h2 { margin:0 0 10px; font-size:16px; }
+  code, .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; word-break:break-all; }
+  .muted { color:var(--muted); font-size:13px; }
+  .big { font-size:24px; font-weight:600; }
+  label { display:block; font-size:13px; color:var(--muted); margin-top:8px; }
+  input, select, button { width:100%; padding:9px 10px; border-radius:10px; border:1px solid var(--line); background:#0d1420; color:var(--txt); font:inherit; }
+  button { margin-top:12px; background:var(--acc); color:#04201e; border:0; font-weight:600; cursor:pointer; }
+  button.sec { background:transparent; color:var(--acc); border:1px solid var(--acc); }
+  button:disabled { opacity:.5; cursor:wait; }
+  ul.checks { list-style:none; padding:0; margin:0; } ul.checks li { margin:4px 0; }
+  .ok { color:var(--acc); } .no { color:var(--bad); }
+  #log { white-space:pre-wrap; } a { color:var(--acc); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Iris Security <span class="mono">IRIS</span><span class="badge" id="red">devnet</span></h1>
+    <p>Token de Solana (Token-2022) con transferencias confidenciales: los saldos y los montos viajan cifrados. Solo red de prueba, sin dinero real.</p>
+  </header>
+
+  <section class="card" style="margin-top:16px" id="aviso">
+    <h2>Qué protege y qué no</h2>
+    <ul class="checks muted">
+      <li class="ok">✔ Oculta cuánto tienes y cuánto envías (cifrado ElGamal + pruebas de conocimiento cero).</li>
+      <li class="no">✖ NO oculta quién envía ni quién recibe: las direcciones son públicas en la cadena.</li>
+      <li class="no">✖ Las billeteras de navegador (Phantom, Solflare, Backpack) todavía no firman transferencias confidenciales; esta página usa <code>spl-token</code> en tu computadora con cuentas de prueba.</li>
+    </ul>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>El token</h2>
+      <div id="token" class="muted">Cargando…</div>
+    </section>
+    <section class="card">
+      <h2>Seguridad del mint</h2>
+      <ul class="checks" id="auditoria"><li class="muted">Cargando…</li></ul>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Saldo</h2>
+      <label for="cuenta">Cuenta de prueba</label>
+      <select id="cuenta"><option value="alice">alice</option><option value="bob">bob</option></select>
+      <div style="margin-top:12px">
+        <div class="muted">Disponible (cifrado, descifrado con tu llave)</div>
+        <div class="big" id="disponible">—</div>
+        <div class="muted">Pendiente por recibir: <span id="pendiente">—</span> · Público (sin cifrar): <span id="publico">—</span></div>
+        <div class="muted mono" id="wallet"></div>
+      </div>
+      <button class="sec" id="btnSaldo">Ver saldo</button>
+      <button class="sec" id="btnAplicar">Recibir (aplicar pendientes)</button>
+    </section>
+
+    <section class="card">
+      <h2>Enviar confidencialmente</h2>
+      <label for="para">Para</label>
+      <input id="para" placeholder="bob, alice o una dirección de Solana" value="bob">
+      <label for="monto">Monto (IRIS)</label>
+      <input id="monto" inputmode="decimal" placeholder="10.5" value="1">
+      <button id="btnEnviar">Enviar</button>
+      <p class="muted">Genera 3 pruebas (rango, igualdad y validez) y luego la transferencia. Tarda unos segundos.</p>
+    </section>
+
+    <section class="card">
+      <h2>Mover entre saldo público y cifrado</h2>
+      <label for="montoMover">Monto (IRIS)</label>
+      <input id="montoMover" inputmode="decimal" value="100">
+      <button class="sec" id="btnDepositar">Cifrar (depositar)</button>
+      <button class="sec" id="btnRetirar">Descifrar (retirar)</button>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>Actividad</h2>
+    <div id="log" class="muted mono">—</div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const link = (href, text) => href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text);
+function log(msg) { const el = $("log"); el.textContent = `${new Date().toLocaleTimeString("es")}  ${msg}\n` + (el.textContent === "—" ? "" : el.textContent); }
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+  return j;
+}
+
+async function busy(btn, fn) {
+  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  try { await fn(); } catch (e) { log(`✖ ${e.message}`); } finally { document.querySelectorAll("button").forEach((b) => (b.disabled = false)); }
+}
+
+function fmtSupply(raw, dec) {
+  try { return (BigInt(raw) / 10n ** BigInt(dec)).toLocaleString("es"); } catch { return raw; }
+}
+
+async function cargarEstado() {
+  const s = await api("/api/estado");
+  if (!s.listo) { $("token").textContent = "Todavía no hay token. Corre: npm run iris-security:crear"; $("auditoria").innerHTML = ""; return; }
+  $("red").textContent = s.cluster;
+  $("token").innerHTML = `<div><b>${esc(s.token.name)}</b> (${esc(s.token.symbol)}) · ${esc(s.token.decimals)} decimales</div>
+    <div>Suministro total y fijo: ${esc(fmtSupply(s.audit.supply, s.token.decimals))} IRIS</div>
+    <div>Mint: <span class="mono">${link(s.links.mint, s.mint)}</span></div>
+    <div>Transferencia confidencial de prueba: <span class="mono">${link(s.links.confidentialTransfer, (s.signatures.confidentialTransfer || "").slice(0, 20) + "…")}</span></div>`;
+  const a = s.audit;
+  const row = (ok, txt) => `<li class="${ok ? "ok" : "no"}">${ok ? "✔" : "✖"} ${esc(txt)}</li>`;
+  $("auditoria").innerHTML = [
+    row(a.fixedSupply, "Nadie puede crear más IRIS (autoridad de emisión revocada)"),
+    row(a.noFreeze, "Nadie puede congelar cuentas (sin autoridad de congelamiento)"),
+    row(a.confidentialTransfers, "Transferencias confidenciales activadas"),
+    row(a.confidentialAuthority === null, "Nadie puede cambiar la configuración confidencial"),
+    row(a.auditor === null, "Sin auditor: nadie más puede descifrar los montos"),
+    row(a.metadataAuthority === null && a.metadataPointerAuthority === null, "Nombre y ticker fijos"),
+  ].join("");
+}
+
+async function verSaldo() {
+  const b = await api(`/api/saldo?cuenta=${encodeURIComponent($("cuenta").value)}`);
+  $("disponible").textContent = `${b.available ?? "—"} IRIS`;
+  $("pendiente").textContent = b.pending ?? "—";
+  $("publico").textContent = b.public ?? "—";
+  $("wallet").textContent = b.wallet;
+}
+
+function mostrar(r, que) {
+  log(`✔ ${que}${r.firma ? " · firma " + r.firma.slice(0, 16) + "…" : ""}${r.enlace ? "\n   " + r.enlace : ""}`);
+}
+
+$("btnSaldo").onclick = (e) => busy(e.target, verSaldo);
+$("cuenta").onchange = () => busy(null, verSaldo);
+$("btnAplicar").onclick = (e) => busy(e.target, async () => { mostrar(await api("/api/aplicar", { cuenta: $("cuenta").value }), "Pendientes aplicados"); await verSaldo(); });
+$("btnEnviar").onclick = (e) => busy(e.target, async () => {
+  log("Generando pruebas de conocimiento cero…");
+  const r = await api("/api/enviar", { de: $("cuenta").value, para: $("para").value.trim(), monto: $("monto").value.trim() });
+  mostrar(r, `Enviado ${$("monto").value} IRIS a ${$("para").value} (${r.transacciones} transacciones). Quien recibe debe pulsar "Recibir"`);
+  await verSaldo();
+});
+$("btnDepositar").onclick = (e) => busy(e.target, async () => { mostrar(await api("/api/depositar", { cuenta: $("cuenta").value, monto: $("montoMover").value.trim() }), "Depositado al saldo cifrado (queda pendiente)"); await verSaldo(); });
+$("btnRetirar").onclick = (e) => busy(e.target, async () => { mostrar(await api("/api/retirar", { cuenta: $("cuenta").value, monto: $("montoMover").value.trim() }), "Retirado al saldo público"); await verSaldo(); });
+
+cargarEstado().catch((e) => log(`✖ ${e.message}`));
+</script>
+</body>
+</html>
