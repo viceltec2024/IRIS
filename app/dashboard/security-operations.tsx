@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bell, ArrowClockwise, Buildings, ChartLineUp, CheckCircle, CopySimple, Cube, Desktop, Eye, Flag, LockKey, Plus, Pulse, Robot, ShieldCheck, SignOut, Siren, Trash, TrendUp, UsersThree, Warning, Wrench, X } from "@phosphor-icons/react";
+import { Bell, ArrowClockwise, Buildings, ChartLineUp, CheckCircle, CopySimple, Cube, Desktop, Flag, LockKey, Plus, Pulse, Robot, ShieldCheck, SignOut, Siren, Trash, TrendUp, UsersThree, Warning, Wrench, X } from "@phosphor-icons/react";
 import IrisBrandMark from "../iris-brand-mark";
 import AskIrisPanel from "./ask-iris-panel";
 import IrisChainPanel from "./iris-chain-panel";
@@ -9,9 +9,9 @@ import IrisCreatorPanel from "./iris-creator-panel";
 import IrisMarketPanel from "./iris-market-panel";
 import IrisMissionPanel from "./iris-mission-panel";
 import IrisOrgPanel from "./iris-org-panel";
-import IrisProviderStatus from "./iris-provider-status";
+import IrisConsoleBoard, { IrisTicker } from "./iris-console-board";
 import { Language, text } from "./dashboard-i18n";
-import { buildLiveIncidents, emptyLiveIncident, liveConnectionLine, liveIntelligence, liveSocMetrics, liveWorkers, relativeTime, type LiveIncident, type LivePurchase } from "../../lib/iris-live-soc";
+import { buildLiveIncidents, emptyLiveIncident, liveConnectionLine, liveIntelligence, liveSocMetrics, relativeTime, type LiveIncident, type LivePurchase } from "../../lib/iris-live-soc";
 import { IRIS_AGENT_SCRIPT_VERSION, irisAgentShellCommand } from "../../lib/iris-device-view";
 import { macAgentPrepSteps } from "../../lib/iris-mac-prep";
 import { irisReconnectOrigin } from "../../lib/iris-origin";
@@ -227,23 +227,12 @@ export default function SecurityOperations({
     if (window.location.hash !== next) window.history.replaceState(null, "", next);
   }, [section]);
 
-  const agentRuntime = useMemo(() => liveWorkers({
-    devices,
-    walletConnected: wallet.connected,
-    walletAddress: wallet.address,
-    marketLive,
-    auditCount: liveAuditCount,
-    pendingPurchases: purchases.length,
-    language,
-  }), [devices, wallet, marketLive, liveAuditCount, purchases, language]);
-
   const visible = useMemo(() => incidents.filter(i => filter === "All" || i.severity === filter), [incidents, filter]);
   const open = incidents.filter(i => i.status !== "Contained").length;
   const approvalTotal = open + pendingAgents.length + pendingMissions.length;
   const metrics = liveSocMetrics(devices);
   const onlineDevices = devices.filter(device => device.status === "ONLINE" && device.provenance !== "UNVERIFIED");
   const averageHealth = metrics.averageHealth;
-  const firewallProtected = metrics.firewallProtected;
   const activeAlerts = alerts.filter(alert => alert.status !== "RESOLVED" && onlineDevices.some(device => device.id === alert.deviceId));
   const newAlerts = alerts.filter(alert => alert.status === "NEW" && onlineDevices.some(device => device.id === alert.deviceId));
   const reconnectOrigin = irisReconnectOrigin(pageOrigin, agentOrigin || process.env.IRIS_PUBLIC_ORIGIN || "");
@@ -366,7 +355,7 @@ export default function SecurityOperations({
     setApprovalOpen(false);
   }
 
-  return <main className="soc-shell">
+  return <main className="soc-shell iris-term">
     <aside className="soc-sidebar">
       <div className="soc-brand"><IrisBrandMark /><div><strong>IRIS</strong><span>SECURITY AI</span></div></div>
       <nav aria-label="IRIS modules">
@@ -388,7 +377,8 @@ export default function SecurityOperations({
     </aside>
 
     <section className="soc-main">
-      <header className="soc-header"><div><p>{t("command")}</p><h1>{{ operations: t("securityOperations"), alerts: language === "es" ? "Centro de alertas reales" : "Real alert center", incidents: t("incidentResponse"), intelligence: t("threatIntelligence"), devices: language === "es" ? "Dispositivos protegidos" : "Protected devices", chain: "IRIS Chain", market: language === "es" ? "Bolsa en vivo" : "Live market", creator: "IRIS Creator", mission: language === "es" ? "Misiones y evaluaciones" : "Missions and evaluations", org: language === "es" ? "Organización y plan" : "Organization and plan", approvals: t("approvalCenter"), audit: t("audit") }[section]}</h1><span><i /> {connectionLine} · {t("updated")} {lastUpdate}</span></div><div className="header-actions"><div className="language-switch" aria-label="Language"><button className={language === "en" ? "active" : ""} onClick={() => changeLanguage("en")}>EN</button><button className={language === "es" ? "active" : ""} onClick={() => changeLanguage("es")}>ES</button></div><button aria-label="Refresh data" onClick={() => { loadSecurityStateRef.current(); loadQueuesRef.current(); setLastUpdate(t("now")); }}><Pulse /></button><button aria-label="Open real alerts" onClick={() => setSection("alerts")}><Bell /><b>{activeAlerts.length}</b></button><a href={signOutPath}><SignOut /> {t("signOut")}</a></div>      </header>
+      <IrisTicker events={auditEvents} language={language} />
+      <header className="soc-header"><div><p>{t("command")}</p><h1>{{ operations: t("securityOperations"), alerts: language === "es" ? "Centro de alertas reales" : "Real alert center", incidents: t("incidentResponse"), intelligence: t("threatIntelligence"), devices: language === "es" ? "Dispositivos protegidos" : "Protected devices", chain: "IRIS Chain", market: language === "es" ? "Bolsa en vivo" : "Live market", creator: "IRIS Creator", mission: language === "es" ? "Misiones y evaluaciones" : "Missions and evaluations", org: language === "es" ? "Organización y plan" : "Organization and plan", approvals: t("approvalCenter"), audit: t("audit") }[section]}</h1><span><i /> {connectionLine} · {marketLive ? (language === "es" ? "Bolsa en vivo" : "Market live") : (language === "es" ? "Bolsa sin dato" : "Market idle")} · {purchases.length} {language === "es" ? "compras" : "purchases"} · {t("updated")} {lastUpdate}</span></div><div className="header-actions"><div className="language-switch" aria-label="Language"><button className={language === "en" ? "active" : ""} onClick={() => changeLanguage("en")}>EN</button><button className={language === "es" ? "active" : ""} onClick={() => changeLanguage("es")}>ES</button></div><button aria-label="Refresh data" onClick={() => { loadSecurityStateRef.current(); loadQueuesRef.current(); setLastUpdate(t("now")); }}><Pulse /></button><button aria-label="Open real alerts" onClick={() => setSection("alerts")}><Bell /><b>{activeAlerts.length}</b></button><a href={signOutPath}><SignOut /> {t("signOut")}</a></div>      </header>
       {securityError && <p className="soc-inline-error" role="alert">{securityError}</p>}
 
       {waitingDevice && reconnectCommand && <section className="ops-reconnect">
@@ -403,54 +393,34 @@ export default function SecurityOperations({
         </div>
       </section>}
 
-      {section === "operations" && <><section className="metric-row">
-        <article><span>{language === "es" ? "Salud real" : "Real health"}</span><strong>{averageHealth ?? "—"}{averageHealth !== null && <small>/100</small>}</strong><em className={averageHealth === null ? "" : "healthy"}>{averageHealth === null ? (language === "es" ? "NO VERIFICADO" : "UNVERIFIED") : "REAL"}</em></article>
-        <article><span>{language === "es" ? "Agentes conectados" : "Connected agents"}</span><strong>{metrics.onlineCount}<small>/{metrics.deviceCount}</small></strong><em>{language === "es" ? "telemetría reciente" : "recent telemetry"}</em></article>
-        <article><span>{language === "es" ? "Firewall activo" : "Firewall enabled"}</span><strong>{firewallProtected}<small>/{metrics.firewallKnown || "—"}</small></strong><em className={firewallProtected === metrics.firewallKnown && metrics.firewallKnown ? "healthy" : ""}>REAL</em></article>
-        <article><span>{language === "es" ? "Alertas reales activas" : "Active real alerts"}</span><strong>{activeAlerts.length}</strong><em className={activeAlerts.length ? "" : "healthy"}>REAL · {newAlerts.length} {language === "es" ? "nuevas" : "new"}</em></article>
-      </section>
+      {section === "operations" && <IrisConsoleBoard
+        language={language}
+        approvals={approvalTotal}
+        alerts={activeAlerts.length}
+        critical={activeAlerts.filter(alert => alert.severity === "CRITICAL").length}
+        online={metrics.onlineCount}
+        devices={metrics.deviceCount}
+        health={averageHealth}
+        audit={auditEvents}
+        ladderDevices={devices.map(device => ({ id: device.id, name: device.name, status: device.status, healthScore: device.healthScore }))}
+        ladderAgents={pendingAgents}
+        ladderMissions={pendingMissions}
+        incidents={incidents.filter(item => item.status !== "Contained").map(item => ({ id: item.id, title: localized(item).title, subject: item.subject, severity: item.severity, status: item.status, time: item.time }))}
+        activity={visible.map(item => ({ id: item.id, title: localized(item).title, subject: item.subject, severity: item.severity, status: item.status, time: item.time }))}
+        filter={filter}
+        onFilter={setFilter}
+        onOpenIncident={id => {
+          const item = incidents.find(entry => entry.id === id);
+          if (!item) return;
+          selectIncident(item);
+          setSection("incidents");
+          if (item.status !== "Contained") setApprovalOpen(true);
+        }}
+        onOpenSection={setSection}
+        queueError={queueError}
+        statusLabel={status => statusLabel(status as Incident["status"])}
+      />}
 
-      <div className="provenance-legend"><span><b>REAL</b>{language === "es" ? "Reportado por un agente autorizado" : "Reported by an authorized agent"}</span><span><b>EN VIVO</b>{language === "es" ? "Wallet, bolsa o compras pendientes" : "Wallet, market, or pending purchases"}</span><span><b>NO VERIFICADO</b>{language === "es" ? "Sin reporte del agente" : "No agent report"}</span></div>
-      <IrisProviderStatus language={language} />
-
-      <section className="agent-live-monitor">
-        <div className="module-toolbar">
-          <div>
-            <h2>{language === "es" ? "Sistemas en vivo" : "Live systems"}</h2>
-            <p>{language === "es" ? "Estos estados salen de tu Mac, la wallet, la bolsa y el registro de auditoría. No son un reloj de demostración." : "These statuses come from your Mac, wallet, market, and audit log. They are not a demonstration clock."}</p>
-          </div>
-          <div className="agent-toolbar-actions">
-            <span className="live-pill"><i />LIVE</span>
-          </div>
-        </div>
-        <div className="agent-runtime-grid">
-          {agentRuntime.map(agent => <article key={agent.id}>
-            <div>
-              <strong>{agent.role}</strong>
-              <small>{agent.task || agent.id}</small>
-            </div>
-            <span className={`agent-state ${agent.status.toLowerCase()}`}>{agent.status}</span>
-            {agent.updatedAt && <time>{new Date(agent.updatedAt).toLocaleTimeString(language)}</time>}
-          </article>)}
-        </div>
-      </section>
-
-      <section className="soc-grid">
-        <div className="incident-card">
-          <div className="card-head"><div><h2>{t("liveActivity")} <small className="provenance-badge real">REAL</small></h2><p>{t("rankedSignals")}</p></div><div className="filters">{["All","Critical","High","Medium"].map(f => <button className={filter === f ? "active" : ""} onClick={() => setFilter(f)} key={f}>{t((`filter${f}`) as "filterAll")}</button>)}</div></div>
-          <div className="incident-list">{visible.map(i => { const v=localized(i); return <button key={i.id} className={`incident-row ${selected.id === i.id ? "selected" : ""}`} onClick={() => selectIncident(i)}><span className={`severity ${i.severity.toLowerCase()}`}><Warning weight="fill" /></span><span className="incident-copy"><strong>{v.title}</strong><small>{i.subject} · {v.source}</small></span><span className={`status ${i.status.toLowerCase()}`}>{statusLabel(i.status)}</span><time>{relativeTime(i.time, language)}</time></button>})}{visible.length === 0 && <div className="empty-alerts"><CheckCircle weight="fill" /><h3>{language === "es" ? "Sin incidentes reales" : "No live incidents"}</h3><p>{language === "es" ? "Cuando el agente, la wallet o una compra tengan algo que revisar, aparece aquí." : "When the agent, wallet, or a purchase has something to review, it appears here."}</p></div>}</div>
-        </div>
-
-        <aside className="analysis-card">
-          <div className="iris-orb"><Eye weight="duotone" /></div><div className="analysis-title"><span>ASK IRIS</span><i>{language === "es" ? "ANÁLISIS EN VIVO" : "LIVE ANALYSIS"}</i></div>
-          <h2>{selectedView.title}</h2><p className="case-id">{selected.id} · {selected.subject}</p>
-          <div className="evidence"><strong>{t("evidence")}</strong>{selectedView.evidence.map(e => <span key={e}><CheckCircle weight="fill" /> {e}</span>)}</div>
-          <div className="recommendation"><strong>{t("recommended")}</strong><p>{selectedView.recommendation}</p></div>
-          <button className="contain-btn" disabled={!selected.id || selected.status === "Contained"} onClick={() => { setSection("incidents"); setApprovalOpen(true); }}>{!selected.id ? (language === "es" ? "Sin incidente en vivo" : "No live incident") : selected.status === "Contained" ? <><CheckCircle /> {t("contained")}</> : <><ShieldCheck /> {t("reviewPlan")}</>}</button>
-        </aside>
-      </section>
-
-      </>}
 
       {section === "alerts" && <section className="module-panel real-alert-center">
         <div className="module-toolbar"><div><h2>{language === "es" ? "Alertas y respuesta segura" : "Alerts and safe response"}</h2><p>{language === "es" ? "IRIS te guía, solicita aprobación y espera un nuevo reporte del agente antes de confirmar la corrección." : "IRIS guides you, requests approval, and waits for a new agent report before confirming the fix."}</p></div><span className="provenance-badge real">REAL</span></div>

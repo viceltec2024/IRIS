@@ -134,7 +134,7 @@ test("creator pending view does not drain ticks, and password routes bound input
   assert.match(voice, /liveVerified: false/);
   assert.match(voice, /provider: configured \? "elevenlabs" : "browser"/);
   const dashboard = read("app/dashboard/security-operations.tsx");
-  assert.match(dashboard, /IrisProviderStatus/);
+  assert.match(read("app/dashboard/iris-console-board.tsx"), /IrisProviderStatus/);
   assert.match(dashboard, /view=pending/);
   assert.match(dashboard, /Agentes por aprobar/);
   assert.match(dashboard, /Misiones por aceptar/);
