@@ -47,3 +47,9 @@ next-env.d.ts
 # generated
 *.tsbuildinfo
 /.vinext/
+
+# Iris Security: llaves de prueba de Solana (viven en ~/.iris-security, nunca aquí)
+.iris-security/
+*keypair*.json
+id.json
+/iris-security/**/*.key
