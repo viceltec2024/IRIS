@@ -22,7 +22,9 @@ export async function exec(binary, args, { timeoutMs = 180_000 } = {}) {
     return { stdout: String(stdout), stderr: String(stderr) };
   } catch (error) {
     const detail = redact(`${error.stdout || ""}\n${error.stderr || ""}`.trim()).slice(-1500);
-    const err = new Error(`${binary} ${args.find((a) => !a.startsWith("-") && !a.includes("://")) || ""} falló: ${detail || error.message}`);
+    // Nombre del subcomando (create-token, transfer…), nunca una ruta de llave.
+    const sub = args.find((a) => /^[a-z]+(-[a-z]+)*$/.test(a) && !["auto", "json", "none"].includes(a)) || "";
+    const err = new Error(`${binary} ${sub} falló: ${detail || redact(error.message)}`);
     err.cause = error;
     throw err;
   }

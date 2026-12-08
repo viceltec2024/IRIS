@@ -78,6 +78,11 @@ primera vez se copian ambos desde devnet a
 `~/.iris-security/programas/` y se cargan en el validador local, así
 que local y devnet corren el mismo código.
 
+Nota: `solana-test-validator` no tiene opción para limitar el RPC a
+`127.0.0.1`; el puerto 18899 escucha en todas las interfaces. Es un
+validador de prueba sin valor, pero no lo corras en una red que no
+controles.
+
 ### Devnet
 
 ```bash

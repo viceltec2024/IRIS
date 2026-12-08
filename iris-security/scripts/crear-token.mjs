@@ -11,6 +11,13 @@ const red = i >= 0 && argv[i + 1] ? argv[i + 1] : "local";
 const mantener = argv.includes("--mantener-validador");
 
 let validator = null;
+// Si nos paran (Ctrl+C o kill), apagar también el validador que arrancamos.
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    if (validator) validator.stop();
+    process.exit(130);
+  });
+}
 try {
   if (red === "local") {
     console.log("Arrancando el validador local (127.0.0.1:18899)…");

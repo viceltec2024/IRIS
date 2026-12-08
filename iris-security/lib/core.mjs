@@ -142,7 +142,8 @@ export const cmd = {
     if (!isPubkey(recipientWallet)) throw new Error("Dirección de destino inválida.");
     return [
       ...common(rpc, payer), "transfer", mint, validateConfidentialAmount(amount), recipientWallet,
-      "--confidential", "--owner", ownerKeypair, "--output", "json",
+      // El destinatario no necesita SOL: su cuenta de token ya existe y la renta la pagó la autoridad.
+      "--confidential", "--allow-unfunded-recipient", "--owner", ownerKeypair, "--output", "json",
     ];
   },
   withdraw: (rpc, payer, mint, amount, ownerKeypair) => [

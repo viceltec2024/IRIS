@@ -71,6 +71,7 @@ test("montos: sin floats, máximo de decimales y límite confidencial de 48 bits
   assert.throws(() => cmd.confidentialTransfer(LOCAL, "/p", MINT, "1", "no-es-una-direccion", "/o"), /Dirección/);
   const t = cmd.confidentialTransfer(LOCAL, "/p", MINT, "1.5", BOB, "/o");
   assert.ok(t.includes("--confidential"));
+  assert.ok(t.includes("--allow-unfunded-recipient"));
 });
 
 test("lee la salida de spl-token", () => {
@@ -215,7 +216,7 @@ test("operaciones de la página: solo cuentas de prueba conocidas", async () => 
   assert.throws(() => makeOps(deps, null), /Todavía no hay token/);
 });
 
-test("validador local: solo 127.0.0.1 y con los programas de devnet", () => {
+test("validador local: puertos del validador en 127.0.0.1 y programas de devnet", () => {
   const args = validatorArgs("/p", "/l");
   assert.equal(args[args.indexOf("--bind-address") + 1], "127.0.0.1");
   assert.ok(args.includes("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"));
