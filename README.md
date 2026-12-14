@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/iris-banner.png" alt="IRIS Secure Access — Consola de seguridad supervisada: coordina agentes y los activa solo con aprobación humana." width="100%">
+  <img src="docs/assets/iris-banner.png" alt="IRIS Secure Access — Supervised security console: coordinates agents and activates them only with human approval." width="100%">
 </p>
 
 # IRIS Secure Access
