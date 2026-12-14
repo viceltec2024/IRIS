@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/iris-banner.png" alt="IRIS Secure Access — Consola de seguridad supervisada: coordina agentes y los activa solo con aprobación humana." width="100%">
+</p>
+
 # IRIS Secure Access
 
 IRIS es una consola de seguridad supervisada, no un agente autónomo.
