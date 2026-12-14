@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="IRIS">
+  <title>IRIS — ojo iris</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a1d5c"/><stop offset=".55" stop-color="#150f33"/><stop offset="1" stop-color="#070b1c"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b59bff"/><stop offset=".5" stop-color="#6d55d8"/><stop offset="1" stop-color="#2fd3ee"/></linearGradient>
+    <radialGradient id="iris" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#0a1226"/><stop offset=".28" stop-color="#0b1a33"/><stop offset=".36" stop-color="#1ec8e6"/><stop offset=".62" stop-color="#4d4fc4"/><stop offset=".86" stop-color="#7a4fd6"/><stop offset="1" stop-color="#2a1a5e"/></radialGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#33d6f0" stop-opacity=".35"/><stop offset="1" stop-color="#33d6f0" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="sq"><rect x="16" y="16" width="480" height="480" rx="112"/></clipPath>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#tile)"/>
+  <g clip-path="url(#sq)">
+    <circle cx="256" cy="256" r="230" fill="url(#halo)"/>
+    <g stroke="#7de8f7" stroke-opacity=".10" stroke-width="2" fill="none">
+      <circle cx="256" cy="256" r="205"/><circle cx="256" cy="256" r="180"/>
+    </g>
+    <!-- iris fibers -->
+    <g stroke="#9feefa" stroke-opacity=".30" stroke-width="3" stroke-linecap="round">
+      <line x1="300.0" y1="256.0" x2="336.0" y2="256.0"/><line x1="302.6" y1="262.1" x2="329.4" y2="265.7"/><line x1="304.3" y1="268.9" x2="333.3" y2="276.7"/><line x1="296.7" y1="272.8" x2="324.4" y2="284.3"/><line x1="296.7" y1="279.5" x2="325.3" y2="296.0"/><line x1="295.7" y1="286.4" x2="314.7" y2="301.0"/><line x1="287.1" y1="287.1" x2="312.6" y2="312.6"/><line x1="284.6" y1="293.3" x2="301.0" y2="314.7"/><line x1="281.0" y1="299.3" x2="296.0" y2="325.3"/><line x1="272.8" y1="296.7" x2="284.3" y2="324.4"/><line x1="268.2" y1="301.4" x2="276.7" y2="333.3"/><line x1="262.5" y1="305.6" x2="265.7" y2="329.4"/><line x1="256.0" y1="300.0" x2="256.0" y2="336.0"/><line x1="249.9" y1="302.6" x2="246.3" y2="329.4"/><line x1="243.1" y1="304.3" x2="235.3" y2="333.3"/><line x1="239.2" y1="296.7" x2="227.7" y2="324.4"/><line x1="232.5" y1="296.7" x2="216.0" y2="325.3"/><line x1="225.6" y1="295.7" x2="211.0" y2="314.7"/><line x1="224.9" y1="287.1" x2="199.4" y2="312.6"/><line x1="218.7" y1="284.6" x2="197.3" y2="301.0"/><line x1="212.7" y1="281.0" x2="186.7" y2="296.0"/><line x1="215.3" y1="272.8" x2="187.6" y2="284.3"/><line x1="210.6" y1="268.2" x2="178.7" y2="276.7"/><line x1="206.4" y1="262.5" x2="182.6" y2="265.7"/><line x1="212.0" y1="256.0" x2="176.0" y2="256.0"/><line x1="209.4" y1="249.9" x2="182.6" y2="246.3"/><line x1="207.7" y1="243.1" x2="178.7" y2="235.3"/><line x1="215.3" y1="239.2" x2="187.6" y2="227.7"/><line x1="215.3" y1="232.5" x2="186.7" y2="216.0"/><line x1="216.3" y1="225.6" x2="197.3" y2="211.0"/><line x1="224.9" y1="224.9" x2="199.4" y2="199.4"/><line x1="227.4" y1="218.7" x2="211.0" y2="197.3"/><line x1="231.0" y1="212.7" x2="216.0" y2="186.7"/><line x1="239.2" y1="215.3" x2="227.7" y2="187.6"/><line x1="243.8" y1="210.6" x2="235.3" y2="178.7"/><line x1="249.5" y1="206.4" x2="246.3" y2="182.6"/><line x1="256.0" y1="212.0" x2="256.0" y2="176.0"/><line x1="262.1" y1="209.4" x2="265.7" y2="182.6"/><line x1="268.9" y1="207.7" x2="276.7" y2="178.7"/><line x1="272.8" y1="215.3" x2="284.3" y2="187.6"/><line x1="279.5" y1="215.3" x2="296.0" y2="186.7"/><line x1="286.4" y1="216.3" x2="301.0" y2="197.3"/><line x1="287.1" y1="224.9" x2="312.6" y2="199.4"/><line x1="293.3" y1="227.4" x2="314.7" y2="211.0"/><line x1="299.3" y1="231.0" x2="325.3" y2="216.0"/><line x1="296.7" y1="239.2" x2="324.4" y2="227.7"/><line x1="301.4" y1="243.8" x2="333.3" y2="235.3"/><line x1="305.6" y1="249.5" x2="329.4" y2="246.3"/>
+    </g>
+    <!-- eye outline -->
+    <path d="M76 256 C136 150 376 150 436 256 C376 362 136 362 76 256 Z" fill="#060a1a" fill-opacity=".55" stroke="url(#edge)" stroke-width="16" stroke-linejoin="round" filter="url(#glow)"/>
+    <circle cx="256" cy="256" r="86" fill="url(#iris)" stroke="#bff5ff" stroke-opacity=".55" stroke-width="4"/>
+    <circle cx="256" cy="256" r="40" fill="#03050d"/>
+    <circle cx="256" cy="256" r="54" fill="none" stroke="#6fe6f6" stroke-opacity=".45" stroke-width="3"/>
+    <circle cx="282" cy="228" r="14" fill="#ffffff" fill-opacity=".92"/>
+    <circle cx="236" cy="278" r="6" fill="#bff5ff" fill-opacity=".7"/>
+  </g>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="url(#edge)" stroke-width="6" stroke-opacity=".85"/>
+</svg>
