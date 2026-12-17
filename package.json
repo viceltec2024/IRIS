@@ -17,6 +17,12 @@
     "lint": "bash scripts/sites-env.sh -- eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate"
     ,"token:compile": "node scripts/compile-iris-token.mjs"
+    ,"iris-security:crear": "node iris-security/scripts/crear-token.mjs --red local"
+    ,"iris-security:crear:devnet": "node iris-security/scripts/crear-token.mjs --red devnet"
+    ,"iris-security:validador": "node iris-security/scripts/validador.mjs"
+    ,"iris-security:web": "node iris-security/web/server.mjs"
+    ,"iris-security:test": "node --test tests/iris-security.test.mjs"
+    ,"iris-security:integracion": "node --test iris-security/tests/integracion.test.mjs"
   },
   "dependencies": {
     "@metamask/connect-evm": "^2.1.1",
