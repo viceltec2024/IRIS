@@ -16,6 +16,8 @@ export type ProviderProbeResult = {
   configured: boolean;
   status: "disabled" | "skipped_no_key" | "live_ok" | "live_failed" | "local_ready";
   httpStatus?: number;
+  /** Milisegundos de la llamada HTTP real. Ausente si no hubo red. */
+  durationMs?: number;
   detail: string;
   checkedAt: string;
 };
@@ -41,10 +43,12 @@ export async function probeOpenAI(env: ProviderProbeEnv, now = new Date().toISOS
       checkedAt: now,
     };
   }
+  const started = Date.now();
   try {
     const response = await fetch(endpoint, {
       headers: { Authorization: `Bearer ${apiKey}` },
     });
+    const durationMs = Date.now() - started;
     if (!response.ok) {
       return {
         id: "openai",
@@ -52,6 +56,7 @@ export async function probeOpenAI(env: ProviderProbeEnv, now = new Date().toISOS
         configured: true,
         status: "live_failed",
         httpStatus: response.status,
+        durationMs,
         detail: `OpenAI respondió HTTP ${response.status}. Integración no operativa.`,
         checkedAt: now,
       };
@@ -62,6 +67,7 @@ export async function probeOpenAI(env: ProviderProbeEnv, now = new Date().toISOS
       configured: true,
       status: "live_ok",
       httpStatus: response.status,
+      durationMs,
       detail: "OpenAI Models API respondió OK.",
       checkedAt: now,
     };
@@ -71,6 +77,7 @@ export async function probeOpenAI(env: ProviderProbeEnv, now = new Date().toISOS
       endpoint,
       configured: true,
       status: "live_failed",
+      durationMs: Date.now() - started,
       detail: redactSecrets(error instanceof Error ? error.message : "OpenAI network error"),
       checkedAt: now,
     };
@@ -90,18 +97,20 @@ export async function probeMuse(env: ProviderProbeEnv, now = new Date().toISOStr
       checkedAt: now,
     };
   }
+  const started = Date.now();
   try {
     const response = await fetch(endpoint, {
       headers: { Authorization: `Bearer ${apiKey}` },
     });
+    const durationMs = Date.now() - started;
     if (!response.ok) {
-      // Some tenants only expose chat/completions; try a tiny dry failure path is still a probe.
       return {
         id: "muse",
         endpoint: MUSE_BASE_URL,
         configured: true,
         status: "live_failed",
         httpStatus: response.status,
+        durationMs,
         detail: `Meta Muse ${MUSE_EDIT_MODEL} probe HTTP ${response.status}. No se declara operativo.`,
         checkedAt: now,
       };
@@ -112,6 +121,7 @@ export async function probeMuse(env: ProviderProbeEnv, now = new Date().toISOStr
       configured: true,
       status: "live_ok",
       httpStatus: response.status,
+      durationMs,
       detail: `Meta Muse API OK (modelo declarado ${MUSE_EDIT_MODEL}).`,
       checkedAt: now,
     };
@@ -121,6 +131,7 @@ export async function probeMuse(env: ProviderProbeEnv, now = new Date().toISOStr
       endpoint: MUSE_BASE_URL,
       configured: true,
       status: "live_failed",
+      durationMs: Date.now() - started,
       detail: redactSecrets(error instanceof Error ? error.message : "Muse network error"),
       checkedAt: now,
     };
@@ -140,10 +151,12 @@ export async function probeElevenLabs(env: ProviderProbeEnv, now = new Date().to
       checkedAt: now,
     };
   }
+  const started = Date.now();
   try {
     const response = await fetch(endpoint, {
       headers: { "xi-api-key": apiKey },
     });
+    const durationMs = Date.now() - started;
     if (!response.ok) {
       return {
         id: "elevenlabs",
@@ -151,6 +164,7 @@ export async function probeElevenLabs(env: ProviderProbeEnv, now = new Date().to
         configured: true,
         status: "live_failed",
         httpStatus: response.status,
+        durationMs,
         detail: `ElevenLabs HTTP ${response.status}. Voz neural no operativa.`,
         checkedAt: now,
       };
@@ -161,6 +175,7 @@ export async function probeElevenLabs(env: ProviderProbeEnv, now = new Date().to
       configured: true,
       status: "live_ok",
       httpStatus: response.status,
+      durationMs,
       detail: "ElevenLabs user endpoint OK.",
       checkedAt: now,
     };
@@ -170,6 +185,7 @@ export async function probeElevenLabs(env: ProviderProbeEnv, now = new Date().to
       endpoint,
       configured: true,
       status: "live_failed",
+      durationMs: Date.now() - started,
       detail: redactSecrets(error instanceof Error ? error.message : "ElevenLabs network error"),
       checkedAt: now,
     };

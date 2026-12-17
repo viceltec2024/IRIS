@@ -154,7 +154,147 @@ export function scoreLadder(input: {
     status: mission.status,
     score: null,
   }));
-  return [...devices, ...agents, ...missions].slice(0, 12);
+  return [...devices, ...agents, ...missions];
+}
+
+/** Riesgo 0–100 derivado solo del estado o de la salud medida. No es telemetría inventada. */
+export function statusRisk(status: string, health: number | null = null): number {
+  if (status.toLowerCase() === "online" && typeof health === "number") {
+    return Math.max(0, Math.min(100, Math.round(100 - health)));
+  }
+  const table: Record<string, number> = {
+    failed: 90,
+    sandbox_failed: 90,
+    offline: 80,
+    rejected: 70,
+    pending: 55,
+    awaiting_approval: 45,
+    verified: 40,
+    executed: 40,
+    paused: 35,
+    queued: 30,
+    planned: 30,
+    approved: 15,
+    accepted: 10,
+    completed: 10,
+    contained: 10,
+  };
+  return table[status.toLowerCase()] ?? 50;
+}
+
+export function groupLadder(rows: LadderRow[]) {
+  const groups = new Map<string, LadderRow & { risk: number; count: number }>();
+  for (const row of rows) {
+    const key = `${row.kind}:${row.name.trim().toLowerCase()}`;
+    const risk = statusRisk(row.status, row.score);
+    const existing = groups.get(key);
+    if (!existing) {
+      groups.set(key, { ...row, name: row.name.trim(), risk, count: 1 });
+    } else {
+      existing.count += 1;
+      if (risk > existing.risk) {
+        existing.risk = risk;
+        existing.status = row.status;
+        existing.id = row.id;
+        existing.score = row.score;
+      }
+    }
+  }
+  return [...groups.values()].sort((a, b) => b.risk - a.risk || a.name.localeCompare(b.name));
+}
+
+export function providerTraffic(events: Array<{ action: string; outcome?: string }>) {
+  const traffic = {
+    openai: { requests: 0, errors: 0 },
+    muse: { requests: 0, errors: 0 },
+    elevenlabs: { requests: 0, errors: 0 },
+    local: { requests: 0, errors: 0 },
+  };
+  for (const event of events) {
+    const action = event.action.toUpperCase();
+    const bucket = action.includes("MUSE") ? "muse"
+      : action.includes("ELEVEN") || action.includes("IRIS_VOICE") ? "elevenlabs"
+      : action.includes("OPENAI") ? "openai"
+      : null;
+    if (!bucket) continue;
+    traffic[bucket].requests += 1;
+    if (event.outcome === "DENIED") traffic[bucket].errors += 1;
+  }
+  return traffic;
+}
+
+export type LinkNode = {
+  id: string;
+  label: string;
+  sub: string;
+  state: "live" | "failed" | "local" | "missing" | "unprobed" | "device" | "core";
+  requests: number;
+  errors: number;
+  latencyMs: number | null;
+};
+
+export function buildLinkMap(input: {
+  probes: Array<{ id: string; status?: string; configured?: boolean; durationMs?: number | null }>;
+  devices: Array<{ id: string; name: string; status: string }>;
+  traffic: Record<string, { requests: number; errors: number }>;
+}): LinkNode[] {
+  const nodes: LinkNode[] = [{
+    id: "iris",
+    label: "IRIS",
+    sub: "núcleo",
+    state: "core",
+    requests: 0,
+    errors: 0,
+    latencyMs: null,
+  }];
+  for (const probe of input.probes) {
+    if (probe.id === "cloudflare_ai") continue;
+    const counts = input.traffic[probe.id] || { requests: 0, errors: 0 };
+    const state: LinkNode["state"] = probe.status === "live_ok" ? "live"
+      : probe.status === "live_failed" ? "failed"
+      : probe.status === "local_ready" ? "local"
+      : probe.status === "skipped_no_key" || probe.configured === false ? "missing"
+      : "unprobed";
+    nodes.push({
+      id: probe.id,
+      label: probe.id.toUpperCase(),
+      sub: state,
+      state,
+      requests: counts.requests,
+      errors: counts.errors,
+      latencyMs: typeof probe.durationMs === "number" ? probe.durationMs : null,
+    });
+  }
+  for (const device of input.devices) {
+    nodes.push({
+      id: device.id,
+      label: device.name,
+      sub: device.status,
+      state: "device",
+      requests: 0,
+      errors: device.status === "OFFLINE" ? 1 : 0,
+      latencyMs: null,
+    });
+  }
+  return nodes;
+}
+
+export function recentActivity(
+  events: Array<{ id: number | string; action: string; outcome?: string; createdAt?: string }>,
+  now: number,
+  windowMs = 30 * 60 * 1000,
+) {
+  return events.flatMap(event => {
+    const at = Date.parse(event.createdAt || "");
+    if (!Number.isFinite(at) || at > now || now - at > windowMs) return [];
+    return [{
+      id: String(event.id),
+      at: new Date(at).toISOString(),
+      action: event.action,
+      outcome: event.outcome || "",
+      ageMin: Math.round((now - at) / 60_000),
+    }];
+  }).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 export function filterLadder(rows: LadderRow[], kind: "all" | LadderKind) {
@@ -204,11 +344,13 @@ export function radialMap(providers: Array<{ id: string; configured?: boolean }>
       state: ready ? "ready" : "missing",
     });
   }
-  nodes.push({
-    id: "devices",
-    label: `MAC ${deviceCount}`,
-    state: "device",
-  });
+  if (deviceCount > 0) {
+    nodes.push({
+      id: "devices",
+      label: `MAC ×${deviceCount}`,
+      state: "device",
+    });
+  }
   return nodes;
 }
 

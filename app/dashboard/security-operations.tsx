@@ -103,6 +103,7 @@ export default function SecurityOperations({
   const [queueError, setQueueError] = useState("");
   const [pendingAgents, setPendingAgents] = useState<Array<{ id: string; name: string; specialty: string }>>([]);
   const [pendingMissions, setPendingMissions] = useState<Array<{ id: string; objective: string; status: string }>>([]);
+  const [ladderMissionRows, setLadderMissionRows] = useState<Array<{ id: string; objective: string; status: string }>>([]);
   const loadSecurityStateRef = useRef<() => void>(() => undefined);
   const loadQueuesRef = useRef<() => void>(() => undefined);
 
@@ -187,11 +188,13 @@ export default function SecurityOperations({
         const creator = await creatorResponse.json() as { pendingAgents?: Array<{ id: string; name?: string; specialty?: string }> };
         if (cancelled) return;
         const waiting = new Set(["executed", "awaiting_approval", "verified"]);
-        setPendingMissions((missions.missions || []).filter(item => item.status && waiting.has(item.status)).slice(0, 12).map(item => ({
+        const missionRows = (missions.missions || []).map(item => ({
           id: item.id,
-          objective: String(item.objective || "").slice(0, 160),
-          status: String(item.status),
-        })));
+          objective: String(item.objective || item.id),
+          status: String(item.status || "queued"),
+        }));
+        setLadderMissionRows(missionRows.slice(0, 80));
+        setPendingMissions(missionRows.filter(item => waiting.has(item.status)).slice(0, 12));
         setPendingAgents((creator.pendingAgents || []).slice(0, 12).map(item => ({
           id: item.id,
           name: item.name || item.id,
@@ -404,7 +407,7 @@ export default function SecurityOperations({
         audit={auditEvents}
         ladderDevices={devices.map(device => ({ id: device.id, name: device.name, status: device.status, healthScore: device.healthScore }))}
         ladderAgents={pendingAgents}
-        ladderMissions={pendingMissions}
+        ladderMissions={ladderMissionRows}
         incidents={incidents.filter(item => item.status !== "Contained").map(item => ({ id: item.id, title: localized(item).title, subject: item.subject, severity: item.severity, status: item.status, time: item.time }))}
         activity={visible.map(item => ({ id: item.id, title: localized(item).title, subject: item.subject, severity: item.severity, status: item.status, time: item.time }))}
         filter={filter}

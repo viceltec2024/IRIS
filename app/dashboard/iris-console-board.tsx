@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import "./iris-console.css";
-import IrisConsoleEye from "./iris-console-eye";
 import IrisProviderStatus from "./iris-provider-status";
 import IrisThreatMapPanel from "./iris-threat-map-panel";
 import IrisControlDesk from "./iris-control-desk";
@@ -10,10 +9,13 @@ import {
   aclPolicyMatrix,
   alertSeverityMatrix,
   capabilityHistogram,
+  buildLinkMap,
   filterLadder,
+  groupLadder,
   guardianBuckets,
   postureHeadline,
-  radialMap,
+  providerTraffic,
+  recentActivity,
   scoreLadder,
   sparklinePoints,
   tickerFromAudit,
@@ -22,7 +24,7 @@ import {
 } from "../../lib/iris-console-model";
 
 type IncidentRow = { id: string; title: string; subject: string; severity: string; status: string; time: string };
-type ProviderRow = { id: string; configured?: boolean };
+type ProbeRow = { id: string; status?: string; configured?: boolean; durationMs?: number | null; detail?: string };
 
 export function IrisTicker({ events, language }: { events: AuditLike[]; language: "es" | "en" }) {
   const [now, setNow] = useState<string | null>(null);
@@ -88,19 +90,42 @@ export default function IrisConsoleBoard({
 }) {
   const es = language === "es";
   const [ladderFilter, setLadderFilter] = useState<"all" | LadderKind>("all");
-  const [providers, setProviders] = useState<ProviderRow[]>([]);
+  const [ladderShown, setLadderShown] = useState(6);
+  const [activityId, setActivityId] = useState<string | null>(null);
+  const [clock, setClock] = useState<number | null>(null);
+  const [probes, setProbes] = useState<ProbeRow[]>([]);
+  const [probeState, setProbeState] = useState<"loading" | "ready" | "error">("loading");
+  const [probeError, setProbeError] = useState("");
+  useEffect(() => {
+    const tick = () => setClock(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/iris-providers/status", { cache: "no-store" })
-      .then(async response => {
-        const data = await response.json() as { providers?: ProviderRow[] };
-        if (!cancelled && response.ok) setProviders(data.providers || []);
-      })
-      .catch(() => {
-        if (!cancelled) setProviders([]);
-      });
-    return () => { cancelled = true; };
-  }, []);
+    const load = () => {
+      void fetch("/api/iris-providers/status?probe=1", { cache: "no-store" })
+        .then(async response => {
+          const data = await response.json() as { probeSummary?: { providers?: ProbeRow[] }; error?: string };
+          if (!response.ok) throw new Error(data.error || "probe");
+          if (!cancelled) {
+            setProbes(data.probeSummary?.providers || []);
+            setProbeState("ready");
+            setProbeError("");
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setProbeState("error");
+            setProbeError(es ? "La sonda no respondió." : "The probe did not respond.");
+          }
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 60_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [es]);
   const posture = postureHeadline({ approvals, alerts, critical, online, devices, health, guardianBlocks: audit.filter(item => /GUARDIAN/i.test(item.action)).length }, language);
   const matrix = aclPolicyMatrix();
   const threats = alertSeverityMatrix(incidents.map(item => ({ code: item.severity, severity: item.severity })));
@@ -108,12 +133,15 @@ export default function IrisConsoleBoard({
   const line = sparklinePoints(series.map(bucket => bucket.count), 220, 64);
   const bars = capabilityHistogram(language);
   const barMax = Math.max(...bars.map(bar => bar.count), 1);
-  const nodes = radialMap(providers, devices);
-  const rows = filterLadder(scoreLadder({
+  const traffic = providerTraffic(audit);
+  const links = buildLinkMap({ probes, devices: ladderDevices, traffic });
+  const rows = groupLadder(filterLadder(scoreLadder({
     devices: ladderDevices,
     agents: ladderAgents,
     missions: ladderMissions,
-  }), ladderFilter);
+  }), ladderFilter));
+  const liveEvents = clock === null ? [] : recentActivity(audit, clock);
+  const selectedActivity = liveEvents.find(item => item.id === activityId) || null;
   const guardianTotal = series.reduce((sum, bucket) => sum + bucket.count, 0);
   const filters = [
     ["All", es ? "TODAS" : "ALL"],
@@ -121,14 +149,6 @@ export default function IrisConsoleBoard({
     ["High", es ? "ALTA" : "HIGH"],
     ["Medium", es ? "MEDIA" : "MEDIUM"],
   ] as const;
-
-  const placed = useMemo(() => nodes.map((node, index) => {
-    if (node.state === "core") return { ...node, x: 50, y: 50 };
-    const orbit = nodes.filter(item => item.state !== "core");
-    const slot = orbit.findIndex(item => item.id === node.id);
-    const angle = (slot / Math.max(orbit.length, 1)) * Math.PI * 2 - Math.PI / 2;
-    return { ...node, x: 50 + Math.cos(angle) * 36, y: 50 + Math.sin(angle) * 36, index };
-  }), [nodes]);
 
   return <div className="iris-board">
     <section className={`iris-panel iris-posture tone-${posture.tone}`} aria-label={posture.label}>
@@ -141,11 +161,31 @@ export default function IrisConsoleBoard({
 
     <section className="iris-panel iris-radial" aria-label={es ? "Mapa de enlaces" : "Link map"}>
       <header>{es ? "MAPA DE ENLACES" : "LINK MAP"}</header>
-      <p className="iris-note">{es ? "Configuración real. Listo no significa verificado en vivo." : "Real configuration. Ready does not mean live-verified."}</p>
-      <div className="iris-radial-stage">
-        {placed.filter(node => node.state !== "core").map(node => <svg key={`${node.id}-line`} className="iris-radial-lines" viewBox="0 0 100 100" aria-hidden="true"><line x1="50" y1="50" x2={node.x} y2={node.y} /></svg>)}
-        {placed.map(node => <span key={node.id} className={`iris-node state-${node.state}`} style={{ left: `${node.x}%`, top: `${node.y}%` }}>{node.label}</span>)}
-      </div>
+      <p className="iris-note">{probeError || (es ? "Sonda real cada 60 s. El grosor es el número de peticiones del registro. Sin sonda no se pinta como verificado." : "Real probe every 60 s. Thickness is the request count from the log. Without a probe it is not painted as verified.")}</p>
+      {probeState === "loading" && <p className="iris-empty">{es ? "Sonda en curso." : "Probe in progress."}</p>}
+      {probeState === "ready" && links.filter(node => node.id !== "iris").length === 0 && <p className="iris-empty">{es ? "Sin proveedores ni Macs." : "No providers or Macs."}</p>}
+      <svg viewBox="0 0 100 100" className="iris-link-svg" role="img" aria-label={es ? "Enlaces desde el núcleo" : "Links from the core"}>
+        {links.filter(node => node.id !== "iris").map((node, slot, orbit) => {
+          const angle = (slot / Math.max(orbit.length, 1)) * Math.PI * 2 - Math.PI / 2;
+          const x = 50 + Math.cos(angle) * 36;
+          const y = 50 + Math.sin(angle) * 36;
+          const width = node.requests === 0 ? 0.35 : Math.min(2.4, 0.45 + node.requests * 0.28);
+          return <line key={node.id} className={`iris-edge ${node.state}`} x1="50" y1="50" x2={x} y2={y} strokeWidth={width} strokeDasharray={node.requests === 0 ? "1.5 1.5" : undefined} />;
+        })}
+        <circle cx="50" cy="50" r="2.4" fill="#9ad7ff" />
+      </svg>
+      <ul className="iris-link-list">
+        {links.filter(node => node.id !== "iris").map(node => <li key={node.id}>
+          <span className={`iris-node state-${node.state}`}>{node.label}</span>
+          <small>
+            {node.state === "device" ? node.sub : node.state === "live" ? (es ? "sonda ok" : "probe ok") : node.state === "failed" ? (es ? "sonda falló" : "probe failed") : node.state === "local" ? (es ? "listo en local" : "local ready") : node.state === "missing" ? (es ? "sin clave" : "no key") : (es ? "sin sonda" : "not probed")}
+            {node.latencyMs !== null ? ` · ${node.latencyMs} ms` : ""}
+            {` · ${node.requests} ${es ? "peticiones" : "requests"}`}
+            {node.errors ? ` · ${node.errors} ${es ? "errores" : "errors"}` : ""}
+          </small>
+        </li>)}
+      </ul>
+      {ladderDevices.length === 0 && <p className="iris-empty">{es ? "0 Macs inscritos. No se dibuja un nodo falso." : "0 enrolled Macs. No fake node is drawn."}</p>}
     </section>
 
     <section className="iris-panel iris-osc" aria-label={es ? "Bloqueos de Guardian" : "Guardian blocks"}>
@@ -163,30 +203,40 @@ export default function IrisConsoleBoard({
       </div>
     </section>
 
-    <section className="iris-panel iris-eye-panel">
-      <header>IRIS</header>
-      <IrisConsoleEye
-        label={es ? "Visual del enjambre. No es una métrica." : "Swarm visual. Not a metric."}
-        pauseLabel={es ? "Pausar visual" : "Pause visual"}
-        resumeLabel={es ? "Reanudar visual" : "Resume visual"}
-      />
+    <section className="iris-panel iris-activity" aria-label={es ? "Actividad reciente" : "Recent activity"}>
+      <header>{es ? "ACTIVIDAD 30 MIN" : "ACTIVITY 30 MIN"}</header>
+      <p className="iris-note">{es ? "Cada fila es un evento del registro. Si no hubo nada, la lista queda vacía." : "Each row is a log event. If nothing happened, the list stays empty."}</p>
+      {clock === null && <p className="iris-empty">{es ? "Leyendo el registro." : "Reading the log."}</p>}
+      {clock !== null && liveEvents.length === 0 && <p className="iris-empty">{es ? "Sin eventos en los últimos 30 minutos." : "No events in the last 30 minutes."}</p>}
+      {liveEvents.length > 0 && <svg viewBox="0 0 180 40" className="iris-activity-plot" role="img" aria-label={es ? "Eventos reales de los últimos 30 minutos" : "Real events from the last 30 minutes"}>
+        {liveEvents.slice(0, 24).map((item, index) => <circle key={item.id} cx={8 + ((30 - Math.min(item.ageMin, 30)) / 30) * 164} cy={6 + (index % 5) * 7} r="2.4" className={item.outcome === "DENIED" ? "bad" : "ok"} tabIndex={0} role="button" onClick={() => setActivityId(current => current === item.id ? null : item.id)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setActivityId(current => current === item.id ? null : item.id); } }}><title>{`${item.action} ${item.outcome}`.trim()}</title></circle>)}
+      </svg>}
+      <ul>
+        {liveEvents.slice(0, 12).map(item => <li key={item.id}><button type="button" aria-pressed={activityId === item.id} onClick={() => setActivityId(current => current === item.id ? null : item.id)}>
+          <strong>{item.action.replaceAll("_", " ")}</strong>
+          <small>{item.outcome || "—"} · {item.ageMin} min</small>
+        </button></li>)}
+      </ul>
+      {selectedActivity && <p className="iris-note">{selectedActivity.at} · {selectedActivity.action} · {selectedActivity.outcome || (es ? "sin resultado" : "no outcome")}</p>}
     </section>
 
     <section className="iris-panel iris-ladder" aria-label={es ? "Escalera de estado" : "Status ladder"}>
       <header>{es ? "ESCALERA" : "LADDER"}</header>
+      <p className="iris-note">{es ? "El número es riesgo según el estado real, o 100 menos la salud medida si el Mac está en línea. Las misiones iguales se agrupan." : "The number is risk from the real status, or 100 minus measured health when the Mac is online. Identical missions are grouped."}</p>
       <div className="iris-filters" role="tablist">
-        {(["all", "device", "agent", "mission"] as const).map(kind => <button type="button" key={kind} role="tab" aria-selected={ladderFilter === kind} className={ladderFilter === kind ? "active" : ""} onClick={() => setLadderFilter(kind)}>{kind === "all" ? (es ? "TODO" : "ALL") : kind === "device" ? "MAC" : kind === "agent" ? (es ? "AGENTES" : "AGENTS") : (es ? "MISIONES" : "MISSIONS")}</button>)}
+        {(["all", "device", "agent", "mission"] as const).map(kind => <button type="button" key={kind} role="tab" aria-selected={ladderFilter === kind} className={ladderFilter === kind ? "active" : ""} onClick={() => { setLadderFilter(kind); setLadderShown(6); }}>{kind === "all" ? (es ? "TODO" : "ALL") : kind === "device" ? "MAC" : kind === "agent" ? (es ? "AGENTES" : "AGENTS") : (es ? "MISIONES" : "MISSIONS")}</button>)}
       </div>
-      {rows.length === 0 && <p className="iris-empty">{es ? "Nada en esta escala. Un Mac, un agente o una misión real aparece aquí. No hay puntaje inventado." : "Nothing on this ladder. A real Mac, agent, or mission shows up here. No invented score."}</p>}
+      {rows.length === 0 && <p className="iris-empty">{es ? "Nada en esta escala." : "Nothing on this ladder."}</p>}
       <ol>
-        {rows.map(row => <li key={`${row.kind}-${row.id}`}>
-          <b className={row.score !== null && row.score < 60 ? "bad" : row.score !== null ? "ok" : "idle"}>{row.score === null ? "—" : row.score}</b>
-          <div><strong>{row.name}</strong><small>{row.kind} · {row.status}</small></div>
+        {rows.slice(0, ladderShown).map(row => <li key={`${row.kind}-${row.name}`}>
+          <b className={row.risk >= 60 ? "bad" : "ok"} title={es ? "Riesgo por estado" : "Status risk"}>{row.risk}</b>
+          <div><strong title={row.name}>{row.name}{row.count > 1 ? ` ×${row.count}` : ""}</strong><small>{row.kind} · {row.status}</small></div>
           {row.kind === "agent" && <button type="button" onClick={() => onOpenSection("creator")}>{es ? "Revisar" : "Review"}</button>}
           {row.kind === "mission" && <button type="button" onClick={() => onOpenSection("mission")}>{es ? "Abrir" : "Open"}</button>}
           {row.kind === "device" && <button type="button" onClick={() => onOpenSection("alerts")}>{es ? "Alertas" : "Alerts"}</button>}
         </li>)}
       </ol>
+      {rows.length > ladderShown && <button type="button" onClick={() => setLadderShown(count => count + 6)}>{es ? `Ver más (${rows.length - ladderShown})` : `Show more (${rows.length - ladderShown})`}</button>}
     </section>
 
     <section className="iris-panel iris-providers">

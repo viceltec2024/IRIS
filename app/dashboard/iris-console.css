@@ -52,9 +52,10 @@
 @keyframes iris-tape { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .iris-board {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.2fr) minmax(240px, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 10px;
 }
+.iris-panel { min-width: 0; }
 .iris-panel {
   min-width: 0;
   padding: 12px;
@@ -108,9 +109,15 @@
 .iris-radial-stage { position: relative; height: 220px; }
 .iris-radial-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .iris-radial-lines line { stroke: rgba(80, 255, 180, .35); stroke-width: .4; }
+.iris-link-svg { width: 100%; height: 140px; background: #05080c; }
+.iris-activity-plot { width: 100%; height: 56px; }
+.iris-activity-plot circle { cursor: pointer; }
+.iris-activity-plot .ok { fill: #39ffb0; }
+.iris-activity-plot .bad { fill: #ff6d7a; }
 .iris-node {
-  position: absolute;
-  transform: translate(-50%, -50%);
+  position: static;
+  transform: none;
+  display: inline-flex;
   padding: 3px 6px;
   border: 1px solid #39ffb0;
   color: #d9ffe9;
@@ -147,7 +154,28 @@
 .iris-ladder b.ok { background: #10352c; color: #6dffb2; }
 .iris-ladder b.bad { background: #3a1218; color: #ff8b96; }
 .iris-ladder b.idle { background: #172028; color: #c5ced6; }
-.iris-ladder strong, .iris-incidents strong { display: block; font-size: 12px; }
+.iris-ladder strong, .iris-incidents strong { display: block; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+.iris-link-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.iris-link-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.iris-link-list li, .iris-activity button { width: 100%; text-align: left; }
+.iris-edge.live { stroke: #39ffb0; }
+.iris-edge.failed { stroke: #ff6d7a; }
+.iris-edge.local { stroke: #9ad7ff; }
+.iris-edge.device { stroke: #e0b15a; }
+.iris-activity ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+.iris-activity button, .iris-ladder > button, .iris-filters button {
+  border: 1px solid #1a3a30;
+  background: #07140f;
+  color: #e7fff4;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.iris-activity button strong { display: block; overflow-wrap: anywhere; font-size: 12px; }
+.iris-activity button[aria-pressed="true"], .iris-filters button.active { border-color: #39ffb0; }
+.iris-edge { stroke: #6d7883; }
+.iris-edge.live, .iris-node.state-live { border-color: #39ffb0; color: #b8ffd8; }
+.iris-edge.failed, .iris-node.state-failed { border-color: #ff6d7a; color: #ffb4bb; }
+.iris-edge.missing, .iris-node.state-missing, .iris-node.state-unprobed { border-color: #8b93a7; color: #d5dde4; }
 .iris-ladder small, .iris-incidents small, .iris-queues small { color: #b7c9c2; font-size: 10px; }
 .iris-filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .iris-filters button.active { background: #145c42; color: #e9fff6; }
@@ -204,9 +232,17 @@
 .iris-incidents ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .iris-incidents b[data-severity="critical"] { color: #ff6d7a; }
 .iris-incidents b[data-severity="high"] { color: #ffc14d; }
-@media (max-width: 1100px) {
-  .iris-board, .iris-queue-grid { grid-template-columns: 1fr; }
-  .iris-providers, .iris-queues, .iris-hist, .iris-incidents { grid-column: auto; }
+@media (min-width: 801px) {
+  .iris-term .soc-main:has(.iris-chat) { padding-right: min(820px, 46vw); }
+}
+@media (max-width: 800px) {
+  .iris-board, .iris-queue-grid, .iris-threat-grid, .iris-control-grid { grid-template-columns: 1fr; }
+  .iris-providers, .iris-queues, .iris-hist, .iris-incidents, .iris-span { grid-column: auto; }
+  .iris-ticker { grid-template-columns: 1fr; }
+  .iris-panel header, .iris-ladder strong, .iris-node { font-size: 13px; }
+  .iris-note, .iris-empty, .iris-link-list small, .iris-ladder small, .iris-activity small { font-size: 13px; line-height: 1.35; }
+  .iris-control button, .iris-ladder button, .iris-filters button, .iris-activity button { min-height: 44px; }
+  .soc-main { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .iris-ticker-track.moving { animation: none; flex-wrap: wrap; }

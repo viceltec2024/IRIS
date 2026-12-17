@@ -6,8 +6,13 @@ import {
   filterLadder,
   guardianBuckets,
   postureHeadline,
+  buildLinkMap,
+  groupLadder,
+  providerTraffic,
   radialMap,
+  recentActivity,
   scoreLadder,
+  statusRisk,
   sparklinePoints,
   tickerFromAudit,
 } from "../lib/iris-console-model.ts";
@@ -65,7 +70,64 @@ test("radial map and capability histogram use real configuration only", () => {
   assert.equal(nodes[0].id, "iris");
   assert.equal(nodes.find(node => node.id === "openai")?.state, "missing");
   assert.equal(nodes.find(node => node.id === "local")?.state, "ready");
-  assert.equal(nodes.find(node => node.id === "devices")?.label, "MAC 0");
+  assert.equal(nodes.find(node => node.id === "devices"), undefined);
+  assert.equal(radialMap([], 2).find(node => node.id === "devices")?.label, "MAC ×2");
   const bars = capabilityHistogram("es");
   assert.equal(bars.reduce((sum, bar) => sum + bar.count, 0), 10);
+});
+
+test("link map uses probe results and does not invent a Mac or a latency", () => {
+  const traffic = providerTraffic([
+    { action: "OPENAI_CHAT", outcome: "ALLOWED" },
+    { action: "MUSE_EDIT", outcome: "DENIED" },
+    { action: "ASK_IRIS", outcome: "ALLOWED" },
+  ]);
+  assert.equal(traffic.openai.requests, 1);
+  assert.equal(traffic.muse.errors, 1);
+  assert.equal(traffic.elevenlabs.requests, 0);
+  const nodes = buildLinkMap({
+    probes: [
+      { id: "openai", status: "skipped_no_key", configured: false },
+      { id: "muse", status: "live_ok", configured: true, durationMs: 180 },
+      { id: "local", status: "local_ready", configured: true },
+    ],
+    devices: [],
+    traffic,
+  });
+  assert.equal(nodes.some(node => node.label.startsWith("MAC")), false);
+  assert.equal(nodes.find(node => node.id === "openai")?.latencyMs, null);
+  assert.equal(nodes.find(node => node.id === "muse")?.latencyMs, 180);
+  assert.equal(nodes.find(node => node.id === "muse")?.requests, 1);
+  assert.equal(nodes.find(node => node.id === "openai")?.state, "missing");
+  assert.equal(nodes.find(node => node.id === "local")?.state, "local");
+});
+
+test("ladder groups duplicate missions and scores risk from status", () => {
+  const rows = scoreLadder({
+    missions: [
+      { id: "m1", objective: "Auditar la seguridad del Mac", status: "verified" },
+      { id: "m2", objective: "Auditar la seguridad del Mac", status: "failed" },
+      { id: "m3", objective: "Otra misión", status: "accepted" },
+    ],
+  });
+  const grouped = groupLadder(rows);
+  const audit = grouped.find(row => row.name === "Auditar la seguridad del Mac");
+  assert.equal(audit?.count, 2);
+  assert.equal(audit?.risk, statusRisk("failed", null));
+  assert.equal(audit?.risk, 90);
+  assert.equal(grouped[0].name, "Auditar la seguridad del Mac");
+  assert.equal(statusRisk("ONLINE", 80), 20);
+  assert.notEqual(statusRisk("verified", null), null);
+});
+
+test("activity window keeps only real events inside the last 30 minutes", () => {
+  const now = Date.parse("2026-12-08T12:00:00.000Z");
+  const dots = recentActivity([
+    { id: 1, action: "ASK_IRIS", outcome: "ALLOWED", createdAt: "2026-12-08T11:50:00.000Z" },
+    { id: 2, action: "ASK_IRIS", outcome: "DENIED", createdAt: "2026-12-08T10:00:00.000Z" },
+    { id: 3, action: "ASK_IRIS", createdAt: "not-a-date" },
+  ], now);
+  assert.equal(dots.length, 1);
+  assert.equal(dots[0].id, "1");
+  assert.equal(dots[0].ageMin, 10);
 });

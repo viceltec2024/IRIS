@@ -8,6 +8,13 @@ import { recordOrgObs } from "../../../../lib/iris-obs-store";
 
 export const dynamic = "force-dynamic";
 
+const PROBE_CACHE_MS = 60_000;
+let probeCache: { at: number; key: string; value: Awaited<ReturnType<typeof probeAllProviders>> } | null = null;
+
+function probeCacheKey(providers: Array<{ id: string; configured: boolean }>) {
+  return providers.map(item => `${item.id}:${item.configured ? 1 : 0}`).join("|");
+}
+
 /** Estado de proveedores. `?probe=1` ejecuta sondas honestas (key ≠ live). */
 export async function GET(request: Request) {
   const identity = await getChatGPTUser();
@@ -21,7 +28,11 @@ export async function GET(request: Request) {
   const wantProbe = new URL(request.url).searchParams.get("probe") === "1";
   let probes = null as Awaited<ReturnType<typeof probeAllProviders>> | null;
   if (wantProbe) {
-    probes = await probeAllProviders(bindings);
+    const cacheKey = probeCacheKey(providers);
+    const fresh = probeCache && probeCache.key === cacheKey && Date.now() - probeCache.at < PROBE_CACHE_MS;
+    probes = fresh ? probeCache!.value : await probeAllProviders(bindings);
+    if (!fresh) {
+      probeCache = { at: Date.now(), key: cacheKey, value: probes };
     try {
       const ctx = await requireOrgContext(user.email);
       await recordOrgObs({
@@ -33,6 +44,7 @@ export async function GET(request: Request) {
       });
     } catch {
       // org optional for probe snapshot
+    }
     }
   }
 
@@ -50,6 +62,7 @@ export async function GET(request: Request) {
         status: item.status,
         httpStatus: item.httpStatus ?? null,
         detail: item.detail,
+        durationMs: item.durationMs ?? null,
       })),
     }
     : null;
