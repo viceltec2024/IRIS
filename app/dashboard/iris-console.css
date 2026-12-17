@@ -165,7 +165,42 @@
 .iris-bars span[data-tone="bad"] { background: #8a2430; }
 .iris-bars span[data-tone="idle"] { background: #2a3844; }
 .iris-bars em { font-style: normal; font-size: 10px; letter-spacing: .04em; color: #d5e6df; }
-.iris-incidents { grid-column: 1 / -1; }
+.iris-incidents, .iris-span { grid-column: 1 / -1; }
+.iris-threat header, .iris-control header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.iris-threat h2, .iris-control h2, .iris-threat h3, .iris-control h3 { margin: 0 0 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .08em; color: #7dffa8; font-size: 12px; }
+.iris-threat-grid, .iris-control-grid { display: grid; grid-template-columns: 1.3fr .9fr; gap: 12px; }
+.iris-map-wrap { position: relative; }
+.iris-map-wrap svg { width: 100%; height: auto; border: 1px solid #1a3a30; background: #06110e; }
+.iris-map-empty { position: absolute; left: 12px; bottom: 12px; margin: 0; color: #d5e6df; font-size: 12px; }
+.iris-pulse { stroke: none; transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .iris-pulse { animation: iris-pulse 1.8s ease-out infinite; }
+}
+@keyframes iris-pulse { 50% { opacity: .35; } }
+.iris-pulse.scope-iris { fill: #ff6d7a; }
+.iris-pulse.scope-global { fill: #ffc14d; }
+.iris-threat-feeds ul, .iris-control ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.iris-threat-feeds li, .iris-control li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.iris-threat-feeds small, .iris-control small { color: #b7c9c2; }
+.iris-feed-status li[data-ok="no"] b { color: #ff8b96; }
+.iris-posture-row strong { font-family: ui-monospace, monospace; font-size: 42px; color: #6dffb2; }
+.iris-posture-row ul { display: grid; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
+.iris-posture-row li { border: 1px solid #1a3a30; padding: 6px; }
+.iris-posture-row li[data-ok="no"] { border-color: #ff6d7a; }
+.iris-control textarea { width: 100%; min-height: 72px; background: #06110e; color: #e7fff4; border: 1px solid #1a3a30; font: 12px/1.4 ui-monospace, monospace; }
+.iris-control button, .iris-threat button { margin-top: 6px; }
+.iris-confirm { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: grid; place-items: center; z-index: 40; }
+.iris-confirm > * , .iris-confirm { }
+.iris-confirm h3, .iris-confirm p, .iris-confirm div { max-width: 420px; }
+.iris-map-wrap + .iris-threat-feeds, .iris-confirm {
+  background: #07110e;
+}
+.iris-confirm { background: rgba(0,0,0,.72); }
+.iris-confirm h3, .iris-confirm p { background: #07110e; margin: 0; padding: 12px 16px; }
+.iris-confirm div { display: flex; gap: 8px; justify-content: flex-end; padding: 0 16px 16px; background: #07110e; }
+@media (max-width: 1100px) {
+  .iris-threat-grid, .iris-control-grid, .iris-span { grid-template-columns: 1fr; }
+}
 .iris-incidents ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .iris-incidents b[data-severity="critical"] { color: #ff6d7a; }
 .iris-incidents b[data-severity="high"] { color: #ffc14d; }

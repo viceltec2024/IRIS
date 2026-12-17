@@ -19,6 +19,15 @@ export function requireRecordId(value: unknown, language: "es" | "en" = "es"): s
   return id;
 }
 
+export function optionalRevision(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const revision = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(revision) || revision < 0 || revision > 1_000_000_000) {
+    throw new Error("invalid_revision");
+  }
+  return revision;
+}
+
 export function boundedObjectPayload(value: unknown, maxChars = 8_000, language: "es" | "en" = "es"): Record<string, unknown> {
   const invalid = language === "es" ? "El payload no es válido." : "Invalid payload.";
   const tooLarge = language === "es" ? "El payload es demasiado grande." : "Payload is too large.";

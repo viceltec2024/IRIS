@@ -16,7 +16,8 @@ import type { IrisPlanId } from "../../../lib/iris-plans";
 import { enforceRateLimit } from "../../../lib/rate-limit";
 import { requireOrgContext } from "../../../lib/iris-tenant";
 import { assertOrgWithinLimits, recordUsageEvent } from "../../../lib/iris-usage";
-import { boundedRecordId, requireRecordId } from "../../../lib/iris-input";
+import { boundedRecordId, optionalRevision, requireRecordId } from "../../../lib/iris-input";
+import { sameOriginRequest } from "../../../lib/iris-login-core";
 
 export const dynamic = "force-dynamic";
 
@@ -91,8 +92,12 @@ export async function POST(request: Request) {
     objective?: string;
     language?: string;
     missionId?: string;
+    expectedRevision?: unknown;
   };
   const language = body.language === "en" ? "en" : "es";
+  if (!sameOriginRequest(request.url, request.headers.get("origin"))) {
+    return Response.json({ error: language === "en" ? "Origin not allowed." : "Origen no permitido." }, { status: 403 });
+  }
   const ctx = await requireOrgContext(user.email, { mutate: true });
   const orgId = ctx.organization.id;
   const loaded = await loadOrgDeskValue({ kind: "mission", organizationId: orgId, email: user.email });
@@ -180,7 +185,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "approve" || body.action === "accept") {
-      const result = acceptMission(desk, requireRecordId(body.missionId, language), user.email);
+      const result = acceptMission(desk, requireRecordId(body.missionId, language), user.email, new Date().toISOString(), optionalRevision(body.expectedRevision));
       await persist(result.desk);
       await logAudit(user.email, "IRIS_MISSION_ACCEPTED", result.mission.id, "SUCCESS", {
         appliedToRepo: false,
@@ -190,14 +195,14 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "reject") {
-      const result = rejectMission(desk, requireRecordId(body.missionId, language));
+      const result = rejectMission(desk, requireRecordId(body.missionId, language), new Date().toISOString(), optionalRevision(body.expectedRevision));
       await persist(result.desk);
       await logAudit(user.email, "IRIS_MISSION_REJECTED", result.mission.id, "SUCCESS", {}, orgId);
       return Response.json({ ...result.desk, rejected: result.mission, organizationId: orgId });
     }
 
     if (body.action === "cancel") {
-      const result = cancelMission(desk, requireRecordId(body.missionId, language), user.email);
+      const result = cancelMission(desk, requireRecordId(body.missionId, language), user.email, new Date().toISOString(), optionalRevision(body.expectedRevision));
       await persist(result.desk);
       await logAudit(user.email, "IRIS_MISSION_CANCELLED", result.mission.id, "SUCCESS", {}, orgId);
       return Response.json({ ...result.desk, cancelled: result.mission, organizationId: orgId });
@@ -207,6 +212,12 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "mission";
     await logAudit(user.email, "IRIS_MISSION_DENIED", boundedRecordId(body.missionId) || "mission", "DENIED", { message, action: body.action }, orgId);
+    if (message === "revision_conflict") {
+      return Response.json({
+        error: language === "es" ? "Otro cambio se guardó al mismo tiempo. Recarga e inténtalo de nuevo." : "Another change was saved at the same time. Reload and try again.",
+        code: "revision_conflict",
+      }, { status: 409 });
+    }
     return Response.json({ error: message }, { status: 400 });
   }
 }

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import "./iris-console.css";
 import IrisConsoleEye from "./iris-console-eye";
 import IrisProviderStatus from "./iris-provider-status";
+import IrisThreatMapPanel from "./iris-threat-map-panel";
+import IrisControlDesk from "./iris-control-desk";
 import {
   aclPolicyMatrix,
   alertSeverityMatrix,
@@ -212,6 +214,9 @@ export default function IrisConsoleBoard({
         </article>
       </div>
     </section>
+
+    <section className="iris-panel iris-span"><IrisThreatMapPanel language={language} /></section>
+    <section className="iris-panel iris-span"><IrisControlDesk language={language} /></section>
 
     <section className="iris-panel iris-hist" aria-label={es ? "Histograma de capacidades" : "Capability histogram"}>
       <header>{es ? "CAPACIDADES" : "CAPABILITIES"}</header>

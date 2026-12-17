@@ -25,7 +25,8 @@ import {
   runAuthorizedAgentTask,
   type AgentTaskKind,
 } from "../../../lib/iris-agent-runtime";
-import { boundedObjectPayload, boundedRecordId, requireRecordId } from "../../../lib/iris-input";
+import { boundedObjectPayload, boundedRecordId, optionalRevision, requireRecordId } from "../../../lib/iris-input";
+import { sameOriginRequest } from "../../../lib/iris-login-core";
 import { emptyMemoryStore, parseMemoryStore } from "../../../lib/iris-memory";
 import { recordOrgObs } from "../../../lib/iris-obs-store";
 import { queueStats } from "../../../lib/iris-job-queue";
@@ -147,7 +148,12 @@ export async function POST(request: Request) {
     proposalType?: string;
     task?: string;
     payload?: Record<string, unknown>;
+    expectedRevision?: unknown;
   };
+
+  if (!sameOriginRequest(request.url, request.headers.get("origin"))) {
+    return Response.json({ error: "Origen no permitido." }, { status: 403 });
+  }
 
   const mutate = body.action !== undefined && body.action !== "list";
   const ctx = await requireOrgContext(user.email, { mutate });
@@ -205,7 +211,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "approve") {
-      const result = approveCreatedAgent(state, requireRecordId(body.agentId, language), user.email);
+      const result = approveCreatedAgent(state, requireRecordId(body.agentId, language), user.email, new Date().toISOString(), optionalRevision(body.expectedRevision));
       const queued = enqueueApprovedAgentTicks({ state: result.state, ownerEmail: user.email });
       await persist(queued);
       await logAudit(user.email, "IRIS_CREATOR_APPROVED", result.agent.id, "SUCCESS", {
@@ -261,7 +267,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "reject") {
-      const result = rejectCreatedAgent(state, requireRecordId(body.agentId, language));
+      const result = rejectCreatedAgent(state, requireRecordId(body.agentId, language), new Date().toISOString(), optionalRevision(body.expectedRevision));
       await persist(result.state);
       await logAudit(user.email, "IRIS_CREATOR_REJECTED", result.agent.id, "SUCCESS", {
         specialty: result.agent.blueprint.specialty,
@@ -270,7 +276,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "pause") {
-      const result = pauseCreatedAgent(state, requireRecordId(body.agentId, language));
+      const result = pauseCreatedAgent(state, requireRecordId(body.agentId, language), new Date().toISOString(), optionalRevision(body.expectedRevision));
       await persist(result.state);
       await logAudit(user.email, "IRIS_CREATOR_PAUSED", result.agent.id, "SUCCESS", {
         specialty: result.agent.blueprint.specialty,
@@ -372,6 +378,12 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "creator";
     await logAudit(user.email, "IRIS_CREATOR_DENIED", boundedRecordId(body.agentId) || "creator", "DENIED", { message, action: body.action });
+    if (message === "revision_conflict") {
+      return Response.json({
+        error: language === "es" ? "Otro cambio se guardó al mismo tiempo. Recarga e inténtalo de nuevo." : "Another change was saved at the same time. Reload and try again.",
+        code: "revision_conflict",
+      }, { status: 409 });
+    }
     return Response.json({ error: message }, { status: 400 });
   }
 }
