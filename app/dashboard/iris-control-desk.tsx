@@ -67,8 +67,8 @@ export default function IrisControlDesk({ language }: { language: "es" | "en" })
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...body, language }),
       });
-      if (generation !== loadGeneration.current) return;
       const data = await response.json() as { error?: string; code?: string; revision?: number; agents?: AgentRow[]; missions?: MissionRow[] };
+      const superseded = generation !== loadGeneration.current;
       if (data.code === "revision_conflict" || response.status === 409) {
         const reloaded = await load();
         setNotice(reloaded === "ok"
@@ -77,16 +77,19 @@ export default function IrisControlDesk({ language }: { language: "es" | "en" })
         return;
       }
       if (!response.ok) throw new Error(data.error || "error");
-      if (data.agents) setAgents(data.agents);
-      if (typeof data.revision === "number") {
-        if (url.includes("creator")) setCreatorRevision(data.revision);
-        if (url.includes("mission")) setMissionRevision(data.revision);
+      if (!superseded) {
+        if (data.agents) setAgents(data.agents);
+        if (typeof data.revision === "number") {
+          if (url.includes("creator")) setCreatorRevision(data.revision);
+          if (url.includes("mission")) setMissionRevision(data.revision);
+        }
+        if (data.missions) setMissions(data.missions);
       }
-      if (data.missions) setMissions(data.missions);
       const reloaded = await load();
-      setNotice(reloaded === "failed"
-        ? (es ? "Hecho. La recarga posterior falló; los datos en pantalla pueden estar viejos." : "Done. The follow-up reload failed; the data on screen may be stale.")
-        : (es ? "Hecho. Nada se aplicó al repositorio." : "Done. Nothing was applied to the repository."));
+      const staleReload = es ? "Hecho. La recarga posterior falló; los datos en pantalla pueden estar viejos." : "Done. The follow-up reload failed; the data on screen may be stale.";
+      const caughtUp = es ? "Hecho. El escritorio se recargó al mismo tiempo y ahora muestra el estado nuevo." : "Done. The desk reloaded at the same time and now shows the new state.";
+      const done = es ? "Hecho. Nada se aplicó al repositorio." : "Done. Nothing was applied to the repository.";
+      setNotice(reloaded === "failed" ? staleReload : superseded ? caughtUp : done);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "error");
     } finally {

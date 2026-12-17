@@ -129,6 +129,9 @@ test("ladder groups duplicate missions and scores risk from status", () => {
   assert.equal(grouped[0].name, "Auditar la seguridad del Mac");
   assert.equal(statusRisk("ONLINE", 80), 20);
   assert.equal(statusRisk("ONLINE", null), null);
+  assert.equal(statusRisk("draft", null), 25);
+  assert.equal(statusRisk("executing", null), 40);
+  assert.equal(statusRisk("cancelled", null), 20);
   assert.equal(statusRisk("not-a-status", null), null);
   assert.notEqual(statusRisk("verified", null), null);
 });

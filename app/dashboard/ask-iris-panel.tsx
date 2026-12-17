@@ -34,12 +34,12 @@ const welcomeMessage = (language: Language, userName: string, section = "operati
 export default function AskIrisPanel({ section, selectedIncident, userName, language }: { section: string; selectedIncident: IncidentContext; incidents: IncidentContext[]; devices: DeviceContext[]; userRole: string; userName: string; language: Language }) {
   const [open, setOpen] = useState(true);
   const [chatPinned, setChatPinned] = useState(false);
+  const closeForNarrowRef = useRef<() => void>(() => {});
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const apply = () => {
       if (!media.matches) return;
-      setOpen(false);
-      setChatPinned(false);
+      closeForNarrowRef.current();
     };
     apply();
     media.addEventListener("change", apply);
@@ -431,6 +431,15 @@ export default function AskIrisPanel({ section, selectedIncident, userName, lang
   }
 
   function stopVoice() { queuedSpeechRef.current = null; browserStopRef.current?.(); browserStopRef.current = null; stopSpeechEnginePlayback(); stopSpeechKeepAlive(); voiceRequestRef.current?.abort(); voiceRequestRef.current = null; audioRef.current?.pause(); audioRef.current = null; if (audioUrlRef.current) { URL.revokeObjectURL(audioUrlRef.current); audioUrlRef.current = null; } if ("speechSynthesis" in window) window.speechSynthesis.cancel(); speakingRef.current = false; setSpeaking(false); setVoiceLoading(false); }
+  useEffect(() => {
+    closeForNarrowRef.current = () => {
+      closeVoiceStage();
+      stopVoice();
+      setFullScreen(false);
+      setChatPinned(false);
+      setOpen(false);
+    };
+  });
 
   async function sendMessage(text = input) {
     const clean = text.trim();
