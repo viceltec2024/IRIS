@@ -35,13 +35,13 @@ export default function AskIrisPanel({ section, selectedIncident, userName, lang
   const [open, setOpen] = useState(true);
   const [chatPinned, setChatPinned] = useState(false);
   const closeForNarrowRef = useRef<() => void>(() => {});
+  const narrowArmed = useRef(false);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
     const apply = () => {
       if (!media.matches) return;
       closeForNarrowRef.current();
     };
-    apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, []);
@@ -439,6 +439,10 @@ export default function AskIrisPanel({ section, selectedIncident, userName, lang
       setChatPinned(false);
       setOpen(false);
     };
+    if (!narrowArmed.current) {
+      narrowArmed.current = true;
+      if (window.matchMedia("(max-width: 800px)").matches) closeForNarrowRef.current();
+    }
   });
 
   async function sendMessage(text = input) {

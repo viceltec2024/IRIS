@@ -26,6 +26,7 @@ export default function IrisControlDesk({ language }: { language: "es" | "en" })
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const loadGeneration = useRef(0);
+  const postEpoch = useRef(0);
 
   async function load() {
     const generation = ++loadGeneration.current;
@@ -58,43 +59,46 @@ export default function IrisControlDesk({ language }: { language: "es" | "en" })
   }, [language]);
 
   async function post(url: string, body: Record<string, unknown>) {
-    const generation = ++loadGeneration.current;
+    const epoch = ++postEpoch.current;
+    loadGeneration.current += 1;
     setBusy(true);
     setNotice("");
+    const current = () => epoch === postEpoch.current;
     try {
       const response = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...body, language }),
       });
+      if (!current()) return;
       const data = await response.json() as { error?: string; code?: string; revision?: number; agents?: AgentRow[]; missions?: MissionRow[] };
-      const superseded = generation !== loadGeneration.current;
       if (data.code === "revision_conflict" || response.status === 409) {
         const reloaded = await load();
+        if (!current()) return;
         setNotice(reloaded === "ok"
           ? (es ? "Otro cambio se guardó al mismo tiempo. Recargué el estado; vuelve a confirmar." : "Another change was saved at the same time. State reloaded; confirm again.")
           : (es ? "Hubo un conflicto y no pude recargar el estado. Recarga la página antes de confirmar otra vez." : "There was a conflict and the state could not be reloaded. Reload the page before confirming again."));
         return;
       }
       if (!response.ok) throw new Error(data.error || "error");
-      if (!superseded) {
-        if (data.agents) setAgents(data.agents);
-        if (typeof data.revision === "number") {
-          if (url.includes("creator")) setCreatorRevision(data.revision);
-          if (url.includes("mission")) setMissionRevision(data.revision);
-        }
-        if (data.missions) setMissions(data.missions);
+      if (data.agents) setAgents(data.agents);
+      if (typeof data.revision === "number") {
+        if (url.includes("creator")) setCreatorRevision(data.revision);
+        if (url.includes("mission")) setMissionRevision(data.revision);
       }
+      if (data.missions) setMissions(data.missions);
       const reloaded = await load();
-      const staleReload = es ? "Hecho. La recarga posterior falló; los datos en pantalla pueden estar viejos." : "Done. The follow-up reload failed; the data on screen may be stale.";
-      const caughtUp = es ? "Hecho. El escritorio se recargó al mismo tiempo y ahora muestra el estado nuevo." : "Done. The desk reloaded at the same time and now shows the new state.";
-      const done = es ? "Hecho. Nada se aplicó al repositorio." : "Done. Nothing was applied to the repository.";
-      setNotice(reloaded === "failed" ? staleReload : superseded ? caughtUp : done);
+      if (!current()) return;
+      setNotice(reloaded === "failed"
+        ? (es ? "Hecho. La recarga posterior falló; los datos en pantalla pueden estar viejos." : "Done. The follow-up reload failed; the data on screen may be stale.")
+        : (es ? "Hecho. Nada se aplicó al repositorio." : "Done. Nothing was applied to the repository."));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "error");
+      if (current()) setNotice(error instanceof Error ? error.message : "error");
     } finally {
-      setBusy(false);
-      setConfirm(null);
+      if (current()) {
+        setBusy(false);
+        setConfirm(null);
+      }
     }
   }
 
