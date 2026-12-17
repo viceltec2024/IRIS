@@ -60,10 +60,11 @@ export async function changePassword(ownerEmail: string, currentPassword: string
 }
 
 export async function verifyPassword(ownerEmail: string, password: string) {
+  if (password.length < 1 || password.length > 128) return false;
   const db = getDb();
   const [record] = await db.select().from(userPasswords).where(eq(userPasswords.ownerEmail, ownerEmail)).limit(1);
   if (!record) return false;
-  const candidate = await derive(password.slice(0, 128), fromHex(record.salt), record.iterations);
+  const candidate = await derive(password, fromHex(record.salt), record.iterations);
   const verified = secureEqual(candidate, fromHex(record.passwordHash));
   // The attempt slot is already consumed atomically by canAttemptPassword;
   // only clear it here on success so legitimate users aren't left rate-limited.

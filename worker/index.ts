@@ -67,9 +67,14 @@ const worker = {
     }
 
     const response = await handler.fetch(request, env, ctx);
-    if (!isPublicAgentPath(url.pathname)) return response;
     const headers = new Headers(response.headers);
-    for (const [key, value] of Object.entries(agentCorsHeaders())) headers.set(key, value);
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    headers.set("X-Frame-Options", "DENY");
+    headers.set("Permissions-Policy", "camera=(), geolocation=(), payment=()");
+    if (isPublicAgentPath(url.pathname)) {
+      for (const [key, value] of Object.entries(agentCorsHeaders())) headers.set(key, value);
+    }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 };

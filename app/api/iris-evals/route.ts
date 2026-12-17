@@ -13,6 +13,7 @@ import { loadOrgDeskValue, saveOrgDeskValue } from "../../../lib/iris-org-store"
 import { readOrgObsSummary, recordOrgObs } from "../../../lib/iris-obs-store";
 import { enforceRateLimit } from "../../../lib/rate-limit";
 import { requireOrgContext } from "../../../lib/iris-tenant";
+import { requireRecordId } from "../../../lib/iris-input";
 
 export const dynamic = "force-dynamic";
 
@@ -121,7 +122,7 @@ export async function POST(request: Request) {
 
     if (body.action === "approve_lesson" || body.action === "reject_lesson") {
       const decision = body.action === "approve_lesson" ? "approve" : "reject";
-      const result = decideLessonPromotion(store, String(body.lessonId || ""), decision, user.email);
+      const result = decideLessonPromotion(store, requireRecordId(body.lessonId, language), decision, user.email);
       await saveOrgDeskValue({
         kind: "memory",
         organizationId: orgId,

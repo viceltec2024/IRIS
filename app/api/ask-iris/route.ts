@@ -7,6 +7,7 @@ import { guardConversation } from "../../../lib/iris-guardian";
 import { isEditAssistRequest, localMuseEditFallback, museApiKey, runMuseEditAgent } from "../../../lib/iris-muse";
 import { recordOrgObs } from "../../../lib/iris-obs-store";
 import { requireOrgContext } from "../../../lib/iris-tenant";
+import { requestOriginMeta } from "../../../lib/iris-client-ip";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
   }
 
   if (!(await enforceRateLimit(`ask-iris:${user.email}`, 60, 60 * 1000))) {
-    await logAudit(user.email, "ASK_IRIS_ANALYSIS", "security_context", "DENIED", { reason: "rate_limited" });
+    await logAudit(user.email, "ASK_IRIS_ANALYSIS", "security_context", "DENIED", { reason: "rate_limited", ...requestOriginMeta(request) });
     return Response.json({ error: "Demasiadas consultas. Espera un momento." }, { status: 429, headers: { "Retry-After": "60" } });
   }
 
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
   const lastUser = [...messages].reverse().find(message => message.role === "user")?.content || "";
   if (conversation.dropped) await logAudit(user.email, "GUARDIAN_HISTORY_DROPPED", "security_context", "DENIED", { dropped: conversation.dropped });
   if (guardian.blocked) {
-    await logAudit(user.email, "ASK_IRIS_GUARDIAN_BLOCKED", "security_context", "DENIED", { code: guardian.code });
+    await logAudit(user.email, "ASK_IRIS_GUARDIAN_BLOCKED", "security_context", "DENIED", { code: guardian.code, ...requestOriginMeta(request) });
     await recordAskObs(user.email, "guardian_block", 1, guardian.code);
     return Response.json({
       error: guardian.message,

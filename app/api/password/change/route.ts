@@ -1,5 +1,6 @@
 import { getChatGPTUser } from "../../../chatgpt-auth";
 import { logAudit, provisionIrisUser } from "../../../../lib/authz";
+import { validPasswordInput } from "../../../../lib/iris-login-core";
 import { canAttemptPassword, changePassword } from "../../../../lib/passwords";
 
 export async function POST(request: Request) {
@@ -12,9 +13,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "Demasiados intentos. Espera 15 minutos." }, { status: 429 });
   }
 
-  const body = await request.json().catch(() => ({})) as { currentPassword?: string; newPassword?: string; confirmation?: string };
-  if (!body.currentPassword || !body.newPassword || body.newPassword !== body.confirmation) {
-    return Response.json({ error: "Verifica los campos e intenta de nuevo." }, { status: 400 });
+  const body = await request.json().catch(() => ({})) as { currentPassword?: unknown; newPassword?: unknown; confirmation?: unknown };
+  if (!validPasswordInput(body.currentPassword)) {
+    return Response.json({ error: "La contraseña actual es incorrecta." }, { status: 401 });
+  }
+  if (!validPasswordInput(body.newPassword) || !validPasswordInput(body.confirmation) || body.newPassword.length < 12 || body.newPassword !== body.confirmation) {
+    return Response.json({ error: "La contraseña nueva debe tener entre 12 y 128 caracteres y coincidir." }, { status: 400 });
   }
 
   try {

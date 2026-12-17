@@ -19,11 +19,14 @@ import {
   type ProposalType,
 } from "../../../lib/iris-creator";
 import {
+  AGENT_TASK_KINDS,
   enqueueApprovedAgentTicks,
   processAgentTickQueue,
   runAuthorizedAgentTask,
   type AgentTaskKind,
 } from "../../../lib/iris-agent-runtime";
+import { boundedObjectPayload, boundedRecordId, optionalRevision, requireRecordId } from "../../../lib/iris-input";
+import { sameOriginRequest } from "../../../lib/iris-login-core";
 import { emptyMemoryStore, parseMemoryStore } from "../../../lib/iris-memory";
 import { recordOrgObs } from "../../../lib/iris-obs-store";
 import { queueStats } from "../../../lib/iris-job-queue";
@@ -65,6 +68,22 @@ export async function GET(request: Request) {
   const ctx = await requireOrgContext(user.email);
   const loaded = await loadOrgDeskValue({ kind: "creator", organizationId: ctx.organization.id, email: user.email });
   const state = loaded.value ? parseCreatorDesk(loaded.value) : emptyCreatorDesk();
+  if (new URL(request.url).searchParams.get("view") === "pending") {
+    const pendingAgents = state.agents
+      .filter(agent => agent.status === "awaiting_approval")
+      .slice(0, 24)
+      .map(agent => ({
+        id: agent.id,
+        name: agent.name,
+        status: agent.status,
+        specialty: agent.blueprint.specialty,
+      }));
+    return Response.json({
+      pendingAgents,
+      pendingCount: pendingAgents.length,
+      organizationId: ctx.organization.id,
+    });
+  }
   const memoryLoaded = await loadOrgDeskValue({ kind: "memory", organizationId: ctx.organization.id, email: user.email });
   const memory = memoryLoaded.value ? parseMemoryStore(memoryLoaded.value) : emptyMemoryStore();
   let next = enqueueApprovedAgentTicks({ state, ownerEmail: user.email });
@@ -129,7 +148,12 @@ export async function POST(request: Request) {
     proposalType?: string;
     task?: string;
     payload?: Record<string, unknown>;
+    expectedRevision?: unknown;
   };
+
+  if (!sameOriginRequest(request.url, request.headers.get("origin"))) {
+    return Response.json({ error: "Origen no permitido." }, { status: 403 });
+  }
 
   const mutate = body.action !== undefined && body.action !== "list";
   const ctx = await requireOrgContext(user.email, { mutate });
@@ -187,7 +211,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "approve") {
-      const result = approveCreatedAgent(state, String(body.agentId || ""), user.email);
+      const result = approveCreatedAgent(state, requireRecordId(body.agentId, language), user.email, new Date().toISOString(), optionalRevision(body.expectedRevision));
       const queued = enqueueApprovedAgentTicks({ state: result.state, ownerEmail: user.email });
       await persist(queued);
       await logAudit(user.email, "IRIS_CREATOR_APPROVED", result.agent.id, "SUCCESS", {
@@ -243,7 +267,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "reject") {
-      const result = rejectCreatedAgent(state, String(body.agentId || ""));
+      const result = rejectCreatedAgent(state, requireRecordId(body.agentId, language), new Date().toISOString(), optionalRevision(body.expectedRevision));
       await persist(result.state);
       await logAudit(user.email, "IRIS_CREATOR_REJECTED", result.agent.id, "SUCCESS", {
         specialty: result.agent.blueprint.specialty,
@@ -252,7 +276,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "pause") {
-      const result = pauseCreatedAgent(state, String(body.agentId || ""));
+      const result = pauseCreatedAgent(state, requireRecordId(body.agentId, language), new Date().toISOString(), optionalRevision(body.expectedRevision));
       await persist(result.state);
       await logAudit(user.email, "IRIS_CREATOR_PAUSED", result.agent.id, "SUCCESS", {
         specialty: result.agent.blueprint.specialty,
@@ -261,7 +285,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "cancel") {
-      const result = cancelCreatedAgent(state, String(body.agentId || ""));
+      const result = cancelCreatedAgent(state, requireRecordId(body.agentId, language));
       await persist(result.state);
       await logAudit(user.email, "IRIS_CREATOR_CANCELLED", result.agent.id, "SUCCESS", {
         specialty: result.agent.blueprint.specialty,
@@ -270,16 +294,20 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "run_task") {
-      const agentId = String(body.agentId || "");
+      const agentId = requireRecordId(body.agentId, language);
       const agent = state.agents.find(item => item.id === agentId);
       if (!agent) throw new Error("Agent not found");
-      const task = String(body.task || "") as AgentTaskKind;
+      const task = String(body.task || "");
+      if (!(AGENT_TASK_KINDS as readonly string[]).includes(task)) {
+        throw new Error(language === "es" ? "Tarea no permitida." : "Task is not allowed.");
+      }
+      const payload = boundedObjectPayload(body.payload, 8_000, language);
       const memoryLoaded = await loadOrgDeskValue({ kind: "memory", organizationId: orgId, email: user.email });
       const memory = memoryLoaded.value ? parseMemoryStore(memoryLoaded.value) : emptyMemoryStore();
       const result = runAuthorizedAgentTask({
         agent,
-        task,
-        payload: body.payload || {},
+        task: task as AgentTaskKind,
+        payload,
         memory,
         language,
       });
@@ -303,7 +331,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "propose_improvement") {
-      const agentId = String(body.agentId || "");
+      const agentId = requireRecordId(body.agentId, language);
       const agent = state.agents.find(item => item.id === agentId);
       if (!agent) throw new Error("Agent not found");
       const proposal = buildImprovementProposal({
@@ -326,8 +354,8 @@ export async function POST(request: Request) {
       const decision = body.action === "approve_proposal" ? "approve" : "reject";
       const result = decideAgentProposal(
         state,
-        String(body.agentId || ""),
-        String(body.proposalId || ""),
+        requireRecordId(body.agentId, language),
+        requireRecordId(body.proposalId, language),
         decision,
         user.email,
       );
@@ -349,7 +377,13 @@ export async function POST(request: Request) {
     return Response.json({ error: "Unknown action" }, { status: 400 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "creator";
-    await logAudit(user.email, "IRIS_CREATOR_DENIED", String(body.agentId || "creator"), "DENIED", { message, action: body.action });
+    await logAudit(user.email, "IRIS_CREATOR_DENIED", boundedRecordId(body.agentId) || "creator", "DENIED", { message, action: body.action });
+    if (message === "revision_conflict") {
+      return Response.json({
+        error: language === "es" ? "Otro cambio se guardó al mismo tiempo. Recarga e inténtalo de nuevo." : "Another change was saved at the same time. Reload and try again.",
+        code: "revision_conflict",
+      }, { status: 409 });
+    }
     return Response.json({ error: message }, { status: 400 });
   }
 }

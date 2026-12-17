@@ -7,6 +7,8 @@ import { parseAskIncident, resolveIrisAsk } from "../../../../lib/iris-ask";
 import { detectPromptInjection, guardConversation } from "../../../../lib/iris-guardian";
 import { isEditAssistRequest, localMuseEditFallback, museApiKey, runMuseEditAgent } from "../../../../lib/iris-muse";
 import { routeIrisTextRequest } from "../../../../lib/iris-model-router";
+import { redactSecrets } from "../../../../lib/iris-secret-hygiene";
+import { requestOriginMeta } from "../../../../lib/iris-client-ip";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +38,7 @@ export async function POST(request: Request) {
   if (user.status !== "ACTIVE") return Response.json({ error: "IRIS access is suspended." }, { status: 403 });
 
   if (!(await enforceRateLimit(`iris-agent:${user.email}`, 12, 60 * 1000))) {
-    await logAudit(user.email, "IRIS_AGENT_RUN", "agent", "DENIED", { reason: "rate_limited" });
+    await logAudit(user.email, "IRIS_AGENT_RUN", "agent", "DENIED", { reason: "rate_limited", ...requestOriginMeta(request) });
     return Response.json({ error: "Demasiadas consultas. Espera un momento." }, { status: 429, headers: { "Retry-After": "60" } });
   }
 
@@ -59,7 +61,7 @@ export async function POST(request: Request) {
   const lastUser = [...messages].reverse().find(message => message.role === "user")?.content || "";
   if (conversation.dropped) await logAudit(user.email, "GUARDIAN_HISTORY_DROPPED", "agent", "DENIED", { dropped: conversation.dropped });
   if (guardian.blocked) {
-    await logAudit(user.email, "IRIS_AGENT_GUARDIAN_BLOCKED", "agent", "DENIED", { code: guardian.code });
+    await logAudit(user.email, "IRIS_AGENT_GUARDIAN_BLOCKED", "agent", "DENIED", { code: guardian.code, ...requestOriginMeta(request) });
     return Response.json({
       error: guardian.message,
       answer: guardian.message,
@@ -200,7 +202,7 @@ For general knowledge (science, history, people, places), call lookup_wikipedia 
           input.push({
             type: "function_call_output",
             call_id: call.call_id,
-            output: JSON.stringify({ error: error instanceof Error ? error.message : "Tool failed" }),
+            output: JSON.stringify({ error: redactSecrets(error instanceof Error ? error.message : "Tool failed").slice(0, 300) }),
           });
         }
       }

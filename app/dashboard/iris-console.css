@@ -1,0 +1,250 @@
+.iris-term {
+  background: #020308;
+  color: #e7fff4;
+}
+.iris-term .soc-sidebar {
+  background: #05070d;
+  border-right-color: #143228;
+}
+.iris-term .soc-sidebar nav button,
+.iris-term .soc-sidebar nav a {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.iris-term .soc-sidebar nav button.active {
+  background: linear-gradient(90deg, rgba(57, 255, 176, .16), transparent);
+  border-left-color: #39ffb0;
+  color: #e9fff6;
+}
+.iris-term .soc-main { background: #020308; }
+.iris-term .soc-header h1,
+.iris-term .module-toolbar h2,
+.iris-term .iris-panel header {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.iris-ticker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin: -8px 0 16px;
+  padding: 8px 10px;
+  border: 1px solid #16382c;
+  background: #05080c;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+.iris-ticker strong { color: #7dffa8; white-space: nowrap; }
+.iris-ticker time { color: #9ad7ff; }
+.iris-ticker-window { overflow: hidden; }
+.iris-ticker-track { display: flex; gap: 28px; white-space: nowrap; }
+.iris-ticker-track.moving { animation: iris-tape 36s linear infinite; }
+.iris-ticker-track span[data-tone="bad"] { color: #ff6d7a; }
+.iris-ticker-track span[data-tone="warn"] { color: #ffc14d; }
+.iris-ticker-track span[data-tone="ok"] { color: #6dffb2; }
+.iris-ticker-track span[data-tone="idle"],
+.iris-ticker-track span[data-tone="info"] { color: #b7c9d6; }
+@keyframes iris-tape { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.iris-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 10px;
+}
+.iris-panel { min-width: 0; }
+.iris-panel {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #1a3a30;
+  background: #070b10;
+  box-shadow: inset 0 0 0 1px rgba(80, 255, 180, .04);
+}
+.iris-panel header {
+  margin: 0 0 8px;
+  color: #7dffa8;
+  font-size: 11px;
+}
+.iris-note, .iris-empty, .iris-kicker {
+  margin: 0 0 8px;
+  color: #b7c9c2;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.iris-posture strong {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 64px;
+  line-height: .9;
+  color: #6dffb2;
+}
+.iris-posture.tone-bad strong { color: #ff6d7a; }
+.iris-posture.tone-warn strong { color: #ffc14d; }
+.iris-posture.tone-idle strong { color: #9ad7ff; }
+.iris-posture ul { list-style: none; margin: 10px 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.iris-posture li { display: flex; justify-content: space-between; gap: 8px; padding: 6px; border: 1px solid #163026; font-size: 11px; }
+.iris-posture button, .iris-eye button, .iris-ladder button, .iris-queues button, .iris-filters button, .iris-incidents button {
+  min-height: 32px;
+  border: 1px solid #2d8f6a;
+  background: #06261b;
+  color: #d9ffe9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: .04em;
+  cursor: pointer;
+}
+.iris-posture button:focus-visible,
+.iris-eye button:focus-visible,
+.iris-ladder button:focus-visible,
+.iris-queues button:focus-visible,
+.iris-filters button:focus-visible,
+.iris-incidents button:focus-visible,
+.provider-probe:focus-visible {
+  outline: 2px solid #9ad7ff;
+  outline-offset: 2px;
+}
+.iris-radial-stage { position: relative; height: 220px; }
+.iris-radial-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.iris-radial-lines line { stroke: rgba(80, 255, 180, .35); stroke-width: .4; }
+.iris-link-svg { width: 100%; height: 140px; background: #05080c; }
+.iris-activity-plot { width: 100%; height: 56px; }
+.iris-activity-plot circle { cursor: pointer; }
+.iris-activity-plot .ok { fill: #39ffb0; }
+.iris-activity-plot .bad { fill: #ff6d7a; }
+.iris-node {
+  position: static;
+  transform: none;
+  display: inline-flex;
+  padding: 3px 6px;
+  border: 1px solid #39ffb0;
+  color: #d9ffe9;
+  background: #07140f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: .05em;
+}
+.iris-node.state-missing { border-color: #8b93a7; color: #c5ced6; }
+.iris-node.state-core { border-color: #9ad7ff; color: #9ad7ff; }
+.iris-line { width: 100%; height: 72px; }
+.iris-line polyline { fill: none; stroke: #39ffb0; stroke-width: 1.5; }
+.iris-buckets { display: flex; align-items: flex-end; gap: 3px; height: 36px; }
+.iris-buckets i { display: block; width: 8px; background: #145c42; }
+.iris-heat { grid-column: 1; }
+.iris-heat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.iris-heat-grid span {
+  padding: 6px 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.heat-blocked { background: #3a1218; color: #ff8b96; }
+.heat-human { background: #3a2b12; color: #ffc14d; }
+.heat-allowed { background: #0d2b20; color: #7dffa8; }
+.iris-eye { position: relative; min-height: 220px; }
+.iris-eye canvas { display: block; width: 100%; height: 220px; }
+.iris-eye p { margin: 6px 0; color: #b7c9c2; font-size: 11px; }
+.iris-ladder ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.iris-ladder li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.iris-ladder b { display: grid; place-items: center; height: 28px; border-radius: 4px; font-family: ui-monospace, monospace; }
+.iris-ladder b.ok { background: #10352c; color: #6dffb2; }
+.iris-ladder b.bad { background: #3a1218; color: #ff8b96; }
+.iris-ladder b.idle { background: #172028; color: #c5ced6; }
+.iris-ladder strong, .iris-incidents strong { display: block; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+.iris-link-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.iris-link-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.iris-link-list li, .iris-activity button { width: 100%; text-align: left; }
+.iris-edge.live { stroke: #39ffb0; }
+.iris-edge.failed { stroke: #ff6d7a; }
+.iris-edge.local { stroke: #9ad7ff; }
+.iris-edge.device { stroke: #e0b15a; }
+.iris-activity ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+.iris-activity button, .iris-ladder > button, .iris-filters button {
+  border: 1px solid #1a3a30;
+  background: #07140f;
+  color: #e7fff4;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+.iris-activity button strong { display: block; overflow-wrap: anywhere; font-size: 12px; }
+.iris-activity button[aria-pressed="true"], .iris-filters button.active { border-color: #39ffb0; }
+.iris-edge { stroke: #6d7883; }
+.iris-edge.live, .iris-node.state-live { border-color: #39ffb0; color: #b8ffd8; }
+.iris-edge.failed, .iris-node.state-failed { border-color: #ff6d7a; color: #ffb4bb; }
+.iris-edge.missing, .iris-node.state-missing, .iris-node.state-unprobed { border-color: #8b93a7; color: #d5dde4; }
+.iris-ladder small, .iris-incidents small, .iris-queues small { color: #b7c9c2; font-size: 10px; }
+.iris-filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.iris-filters button.active { background: #145c42; color: #e9fff6; }
+.iris-providers { grid-column: 1 / -1; }
+.iris-term .provider-status-board { margin: 0; border: 0; background: transparent; }
+.iris-queues { grid-column: 1 / -1; }
+.iris-queue-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.iris-queue-grid h3 { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; }
+.iris-queue-grid button, .iris-incidents button { width: 100%; display: flex; justify-content: space-between; gap: 8px; text-align: left; margin-top: 4px; padding: 6px; }
+.iris-hist { grid-column: 1 / -1; }
+.iris-bars { display: flex; align-items: flex-end; gap: 14px; min-height: 110px; }
+.iris-bars div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.iris-bars span { display: block; width: 28px; background: #145c42; }
+.iris-bars span[data-tone="warn"] { background: #8a6a22; }
+.iris-bars span[data-tone="bad"] { background: #8a2430; }
+.iris-bars span[data-tone="idle"] { background: #2a3844; }
+.iris-bars em { font-style: normal; font-size: 10px; letter-spacing: .04em; color: #d5e6df; }
+.iris-incidents, .iris-span { grid-column: 1 / -1; }
+.iris-threat header, .iris-control header { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.iris-threat h2, .iris-control h2, .iris-threat h3, .iris-control h3 { margin: 0 0 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .08em; color: #7dffa8; font-size: 12px; }
+.iris-threat-grid, .iris-control-grid { display: grid; grid-template-columns: 1.3fr .9fr; gap: 12px; }
+.iris-map-wrap { position: relative; }
+.iris-map-wrap svg { width: 100%; height: auto; border: 1px solid #1a3a30; background: #06110e; }
+.iris-map-empty { position: absolute; left: 12px; bottom: 12px; margin: 0; color: #d5e6df; font-size: 12px; }
+.iris-pulse { stroke: none; transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .iris-pulse { animation: iris-pulse 1.8s ease-out infinite; }
+}
+@keyframes iris-pulse { 50% { opacity: .35; } }
+.iris-pulse.scope-iris { fill: #ff6d7a; }
+.iris-pulse.scope-global { fill: #ffc14d; }
+.iris-threat-feeds ul, .iris-control ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.iris-threat-feeds li, .iris-control li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.iris-threat-feeds small, .iris-control small { color: #b7c9c2; }
+.iris-feed-status li[data-ok="no"] b { color: #ff8b96; }
+.iris-posture-row strong { font-family: ui-monospace, monospace; font-size: 42px; color: #6dffb2; }
+.iris-posture-row ul { display: grid; gap: 6px; margin: 8px 0; padding: 0; list-style: none; }
+.iris-posture-row li { border: 1px solid #1a3a30; padding: 6px; }
+.iris-posture-row li[data-ok="no"] { border-color: #ff6d7a; }
+.iris-control textarea { width: 100%; min-height: 72px; background: #06110e; color: #e7fff4; border: 1px solid #1a3a30; font: 12px/1.4 ui-monospace, monospace; }
+.iris-control button, .iris-threat button { margin-top: 6px; }
+.iris-confirm { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: grid; place-items: center; z-index: 40; }
+.iris-confirm > * , .iris-confirm { }
+.iris-confirm h3, .iris-confirm p, .iris-confirm div { max-width: 420px; }
+.iris-map-wrap + .iris-threat-feeds, .iris-confirm {
+  background: #07110e;
+}
+.iris-confirm { background: rgba(0,0,0,.72); }
+.iris-confirm h3, .iris-confirm p { background: #07110e; margin: 0; padding: 12px 16px; }
+.iris-confirm div { display: flex; gap: 8px; justify-content: flex-end; padding: 0 16px 16px; background: #07110e; }
+@media (max-width: 1100px) {
+  .iris-threat-grid, .iris-control-grid, .iris-span { grid-template-columns: 1fr; }
+}
+.iris-incidents ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.iris-incidents b[data-severity="critical"] { color: #ff6d7a; }
+.iris-incidents b[data-severity="high"] { color: #ffc14d; }
+@media (min-width: 801px) {
+  .iris-term .soc-main:has(.iris-chat) { padding-right: min(820px, 46vw); }
+}
+@media (max-width: 800px) {
+  .iris-board, .iris-queue-grid, .iris-threat-grid, .iris-control-grid { grid-template-columns: 1fr; }
+  .iris-providers, .iris-queues, .iris-hist, .iris-incidents, .iris-span { grid-column: auto; }
+  .iris-ticker { grid-template-columns: 1fr; }
+  .iris-panel header, .iris-ladder strong, .iris-node { font-size: 13px; }
+  .iris-note, .iris-empty, .iris-link-list small, .iris-ladder small, .iris-activity small { font-size: 13px; line-height: 1.35; }
+  .iris-posture button, .iris-queues button, .iris-incidents button, .iris-confirm button,
+  .iris-control button, .iris-ladder button, .iris-filters button, .iris-activity button, .provider-probe { min-height: 44px; height: auto; }
+  .soc-main { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iris-ticker-track.moving { animation: none; flex-wrap: wrap; }
+}
