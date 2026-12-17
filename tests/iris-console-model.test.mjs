@@ -85,6 +85,17 @@ test("link map uses probe results and does not invent a Mac or a latency", () =>
   assert.equal(traffic.openai.requests, 1);
   assert.equal(traffic.muse.errors, 1);
   assert.equal(traffic.elevenlabs.requests, 0);
+  assert.equal(traffic.local.requests, 0);
+  const attributed = providerTraffic([
+    { action: "ASK_IRIS_ANALYSIS", resource: "security_context", metadata: JSON.stringify({ model: "iris-local-analyst" }), outcome: "SUCCESS" },
+    { action: "ASK_IRIS_ANALYSIS", resource: "security_context", metadata: JSON.stringify({ model: "gpt-5.6-sol" }), outcome: "SUCCESS" },
+    { action: "ASK_IRIS_ANALYSIS", resource: "muse_edit", metadata: JSON.stringify({ model: "muse-local-fallback", fallback: true }), outcome: "SUCCESS" },
+    { action: "ASK_IRIS_ANALYSIS", resource: "live_market", outcome: "SUCCESS" },
+    { action: "ASK_IRIS_ANALYSIS", resource: "security_context", outcome: "SUCCESS" },
+  ]);
+  assert.equal(attributed.local.requests, 3);
+  assert.equal(attributed.openai.requests, 1);
+  assert.equal(attributed.muse.requests, 0);
   const nodes = buildLinkMap({
     probes: [
       { id: "openai", status: "skipped_no_key", configured: false },
@@ -117,6 +128,8 @@ test("ladder groups duplicate missions and scores risk from status", () => {
   assert.equal(audit?.risk, 90);
   assert.equal(grouped[0].name, "Auditar la seguridad del Mac");
   assert.equal(statusRisk("ONLINE", 80), 20);
+  assert.equal(statusRisk("ONLINE", null), null);
+  assert.equal(statusRisk("not-a-status", null), null);
   assert.notEqual(statusRisk("verified", null), null);
 });
 

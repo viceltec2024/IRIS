@@ -157,10 +157,11 @@ export function scoreLadder(input: {
   return [...devices, ...agents, ...missions];
 }
 
-/** Riesgo 0–100 derivado solo del estado o de la salud medida. No es telemetría inventada. */
-export function statusRisk(status: string, health: number | null = null): number {
-  if (status.toLowerCase() === "online" && typeof health === "number") {
-    return Math.max(0, Math.min(100, Math.round(100 - health)));
+/** Riesgo 0–100 derivado solo del estado o de la salud medida. Sin dato no se rellena con 50. */
+export function statusRisk(status: string, health: number | null = null): number | null {
+  const key = status.toLowerCase();
+  if (key === "online") {
+    return typeof health === "number" ? Math.max(0, Math.min(100, Math.round(100 - health))) : null;
   }
   const table: Record<string, number> = {
     failed: 90,
@@ -179,11 +180,11 @@ export function statusRisk(status: string, health: number | null = null): number
     completed: 10,
     contained: 10,
   };
-  return table[status.toLowerCase()] ?? 50;
+  return table[key] ?? null;
 }
 
 export function groupLadder(rows: LadderRow[]) {
-  const groups = new Map<string, LadderRow & { risk: number; count: number }>();
+  const groups = new Map<string, LadderRow & { risk: number | null; count: number }>();
   for (const row of rows) {
     const key = `${row.kind}:${row.name.trim().toLowerCase()}`;
     const risk = statusRisk(row.status, row.score);
@@ -192,7 +193,8 @@ export function groupLadder(rows: LadderRow[]) {
       groups.set(key, { ...row, name: row.name.trim(), risk, count: 1 });
     } else {
       existing.count += 1;
-      if (risk > existing.risk) {
+      const worse = risk !== null && (existing.risk === null || risk > existing.risk);
+      if (worse) {
         existing.risk = risk;
         existing.status = row.status;
         existing.id = row.id;
@@ -200,10 +202,24 @@ export function groupLadder(rows: LadderRow[]) {
       }
     }
   }
-  return [...groups.values()].sort((a, b) => b.risk - a.risk || a.name.localeCompare(b.name));
+  const rank = (risk: number | null) => risk === null ? -1 : risk;
+  return [...groups.values()].sort((a, b) => rank(b.risk) - rank(a.risk) || a.name.localeCompare(b.name));
 }
 
-export function providerTraffic(events: Array<{ action: string; outcome?: string }>) {
+function trafficModel(metadata?: string) {
+  if (!metadata) return { model: "", fallback: false };
+  try {
+    const parsed = JSON.parse(metadata) as { model?: unknown; fallback?: unknown };
+    return {
+      model: typeof parsed.model === "string" ? parsed.model.toLowerCase() : "",
+      fallback: parsed.fallback === true,
+    };
+  } catch {
+    return { model: "", fallback: false };
+  }
+}
+
+export function providerTraffic(events: Array<{ action: string; outcome?: string; resource?: string; metadata?: string }>) {
   const traffic = {
     openai: { requests: 0, errors: 0 },
     muse: { requests: 0, errors: 0 },
@@ -212,9 +228,13 @@ export function providerTraffic(events: Array<{ action: string; outcome?: string
   };
   for (const event of events) {
     const action = event.action.toUpperCase();
-    const bucket = action.includes("MUSE") ? "muse"
-      : action.includes("ELEVEN") || action.includes("IRIS_VOICE") ? "elevenlabs"
-      : action.includes("OPENAI") ? "openai"
+    const resource = (event.resource || "").toLowerCase();
+    const { model, fallback } = trafficModel(event.metadata);
+    const localModel = model.startsWith("iris-") || model.includes("local") || fallback || resource === "live_market";
+    const bucket = action.includes("ELEVEN") || action.includes("IRIS_VOICE") || resource.includes("eleven") ? "elevenlabs"
+      : action.includes("OPENAI") || model.startsWith("gpt-") || model.includes("openai") ? "openai"
+      : (action.includes("MUSE") || resource === "muse_edit") && !localModel ? "muse"
+      : localModel ? "local"
       : null;
     if (!bucket) continue;
     traffic[bucket].requests += 1;

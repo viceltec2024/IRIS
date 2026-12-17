@@ -197,7 +197,7 @@ export default function IrisConsoleBoard({
 
     <section className="iris-panel iris-heat" aria-label={es ? "Matriz de política ACL" : "ACL policy matrix"}>
       <header>ACL</header>
-      <p className="iris-note">{es ? `Política, no telemetría. Alertas reales en esta vista: ${threats.total}.` : `Policy, not telemetry. Real alerts in this view: ${threats.total}.`}</p>
+      <p className="iris-note">{es ? `Política, no telemetría. Incidentes abiertos en esta vista: ${threats.total}.` : `Policy, not telemetry. Open incidents in this view: ${threats.total}.`}</p>
       <div className="iris-heat-grid">
         {matrix.map(cell => <span key={cell.tool} className={`heat-${cell.decision}`} title={cell.tool}>{cell.tool.replaceAll("_", " ")}</span>)}
       </div>
@@ -222,14 +222,14 @@ export default function IrisConsoleBoard({
 
     <section className="iris-panel iris-ladder" aria-label={es ? "Escalera de estado" : "Status ladder"}>
       <header>{es ? "ESCALERA" : "LADDER"}</header>
-      <p className="iris-note">{es ? "El número es riesgo según el estado real, o 100 menos la salud medida si el Mac está en línea. Las misiones iguales se agrupan." : "The number is risk from the real status, or 100 minus measured health when the Mac is online. Identical missions are grouped."}</p>
+      <p className="iris-note">{es ? "El número es riesgo según el estado real, o 100 menos la salud medida si el Mac está en línea. Sin salud medida se muestra s/d. Las misiones iguales se agrupan." : "The number is risk from the real status, or 100 minus measured health when the Mac is online. Missing health shows n/a. Identical missions are grouped."}</p>
       <div className="iris-filters" role="tablist">
         {(["all", "device", "agent", "mission"] as const).map(kind => <button type="button" key={kind} role="tab" aria-selected={ladderFilter === kind} className={ladderFilter === kind ? "active" : ""} onClick={() => { setLadderFilter(kind); setLadderShown(6); }}>{kind === "all" ? (es ? "TODO" : "ALL") : kind === "device" ? "MAC" : kind === "agent" ? (es ? "AGENTES" : "AGENTS") : (es ? "MISIONES" : "MISSIONS")}</button>)}
       </div>
       {rows.length === 0 && <p className="iris-empty">{es ? "Nada en esta escala." : "Nothing on this ladder."}</p>}
       <ol>
         {rows.slice(0, ladderShown).map(row => <li key={`${row.kind}-${row.name}`}>
-          <b className={row.risk >= 60 ? "bad" : "ok"} title={es ? "Riesgo por estado" : "Status risk"}>{row.risk}</b>
+          <b className={row.risk !== null && row.risk >= 60 ? "bad" : row.risk === null ? "idle" : "ok"} title={es ? "Riesgo por estado" : "Status risk"}>{row.risk === null ? (es ? "s/d" : "n/a") : row.risk}</b>
           <div><strong title={row.name}>{row.name}{row.count > 1 ? ` ×${row.count}` : ""}</strong><small>{row.kind} · {row.status}</small></div>
           {row.kind === "agent" && <button type="button" onClick={() => onOpenSection("creator")}>{es ? "Revisar" : "Review"}</button>}
           {row.kind === "mission" && <button type="button" onClick={() => onOpenSection("mission")}>{es ? "Abrir" : "Open"}</button>}

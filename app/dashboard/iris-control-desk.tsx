@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type AgentRow = { id: string; name: string; status: string; blueprint?: { specialty?: string } };
 type MissionRow = { id: string; objective: string; status: string; result?: { appliedToRepo?: boolean; summary?: string } | null };
@@ -25,38 +25,40 @@ export default function IrisControlDesk({ language }: { language: "es" | "en" })
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const loadGeneration = useRef(0);
 
   async function load() {
+    const generation = ++loadGeneration.current;
     const [creatorResponse, missionResponse, securityResponse] = await Promise.all([
       fetch(`/api/iris-creator?language=${language}`, { cache: "no-store" }),
       fetch("/api/iris-mission", { cache: "no-store" }),
       fetch("/api/iris-security", { cache: "no-store" }),
     ]);
-    if (creatorResponse.ok) {
-      const data = await creatorResponse.json() as { agents?: AgentRow[]; revision?: number };
-      setAgents(data.agents || []);
-      setCreatorRevision(data.revision || 0);
-    }
-    if (missionResponse.ok) {
-      const data = await missionResponse.json() as { missions?: MissionRow[]; revision?: number };
-      setMissions(data.missions || []);
-      setMissionRevision(data.revision || 0);
-    }
+    if (generation !== loadGeneration.current) return "stale" as const;
+    if (!creatorResponse.ok || !missionResponse.ok) return "failed" as const;
+    const creator = await creatorResponse.json() as { agents?: AgentRow[]; revision?: number };
+    const mission = await missionResponse.json() as { missions?: MissionRow[]; revision?: number };
+    if (generation !== loadGeneration.current) return "stale" as const;
+    setAgents(creator.agents || []);
+    setCreatorRevision(creator.revision || 0);
+    setMissions(mission.missions || []);
+    setMissionRevision(mission.revision || 0);
     if (securityResponse.ok) {
       const data = await securityResponse.json() as { posture?: Posture; sessions?: unknown[] };
+      if (generation !== loadGeneration.current) return "stale" as const;
       setPosture(data.posture || null);
       setSessions((data.sessions || []).length);
     }
+    return "ok" as const;
   }
 
   useEffect(() => {
-    // Carga el escritorio cuando cambia el idioma.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- load cierra el idioma actual
   }, [language]);
 
   async function post(url: string, body: Record<string, unknown>) {
+    const generation = ++loadGeneration.current;
     setBusy(true);
     setNotice("");
     try {
@@ -65,10 +67,13 @@ export default function IrisControlDesk({ language }: { language: "es" | "en" })
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...body, language }),
       });
+      if (generation !== loadGeneration.current) return;
       const data = await response.json() as { error?: string; code?: string; revision?: number; agents?: AgentRow[]; missions?: MissionRow[] };
       if (data.code === "revision_conflict" || response.status === 409) {
-        setNotice(es ? "Otro cambio se guardó al mismo tiempo. Recargué el estado; vuelve a confirmar." : "Another change was saved at the same time. State reloaded; confirm again.");
-        await load();
+        const reloaded = await load();
+        setNotice(reloaded === "ok"
+          ? (es ? "Otro cambio se guardó al mismo tiempo. Recargué el estado; vuelve a confirmar." : "Another change was saved at the same time. State reloaded; confirm again.")
+          : (es ? "Hubo un conflicto y no pude recargar el estado. Recarga la página antes de confirmar otra vez." : "There was a conflict and the state could not be reloaded. Reload the page before confirming again."));
         return;
       }
       if (!response.ok) throw new Error(data.error || "error");
@@ -78,8 +83,10 @@ export default function IrisControlDesk({ language }: { language: "es" | "en" })
         if (url.includes("mission")) setMissionRevision(data.revision);
       }
       if (data.missions) setMissions(data.missions);
-      await load();
-      setNotice(es ? "Hecho. Nada se aplicó al repositorio." : "Done. Nothing was applied to the repository.");
+      const reloaded = await load();
+      setNotice(reloaded === "failed"
+        ? (es ? "Hecho. La recarga posterior falló; los datos en pantalla pueden estar viejos." : "Done. The follow-up reload failed; the data on screen may be stale.")
+        : (es ? "Hecho. Nada se aplicó al repositorio." : "Done. Nothing was applied to the repository."));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "error");
     } finally {

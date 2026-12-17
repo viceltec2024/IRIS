@@ -241,7 +241,8 @@
   .iris-ticker { grid-template-columns: 1fr; }
   .iris-panel header, .iris-ladder strong, .iris-node { font-size: 13px; }
   .iris-note, .iris-empty, .iris-link-list small, .iris-ladder small, .iris-activity small { font-size: 13px; line-height: 1.35; }
-  .iris-control button, .iris-ladder button, .iris-filters button, .iris-activity button { min-height: 44px; }
+  .iris-posture button, .iris-queues button, .iris-incidents button, .iris-confirm button,
+  .iris-control button, .iris-ladder button, .iris-filters button, .iris-activity button, .provider-probe { min-height: 44px; height: auto; }
   .soc-main { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
