@@ -335,7 +335,6 @@ export function liveWorkers(input: {
   marketLive?: boolean;
   auditCount?: number;
   pendingPurchases?: number;
-  museReady?: boolean;
   language: "es" | "en";
   now?: string;
 }): LiveWorker[] {
@@ -352,16 +351,13 @@ export function liveWorkers(input: {
   const walletTask = input.walletConnected && input.walletAddress
     ? `${input.walletAddress.slice(0, 8)}…${input.walletAddress.slice(-6)}`
     : (es ? "Sin wallet conectada" : "No wallet connected");
-  const museReady = input.museReady === true;
   return [
     { id: "mac-agent", role: es ? "Agente Mac" : "Mac agent", status: macStatus, task: macTask, updatedAt: now },
     {
-      id: "muse-edit",
-      role: es ? "Muse · edición" : "Muse · edit",
-      status: museReady ? "RUNNING" : "QUEUED",
-      task: museReady
-        ? (es ? "Reescribe alertas, copy y recomendaciones" : "Rewrites alerts, copy, and recommendations")
-        : (es ? "Configura MODEL_API_KEY" : "Set MODEL_API_KEY"),
+      id: "local-edit",
+      role: es ? "IRIS · edición local" : "IRIS · local edit",
+      status: "RUNNING",
+      task: es ? "Prepara borradores locales de alertas, copy y recomendaciones" : "Prepares local drafts of alerts, copy, and recommendations",
       updatedAt: now,
     },
     { id: "wallet", role: es ? "Wallet Base" : "Base wallet", status: input.walletConnected ? "RUNNING" : "QUEUED", task: walletTask, updatedAt: now },

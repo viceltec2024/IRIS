@@ -11,9 +11,11 @@ export async function provisionIrisUser(identity: ChatGPTUser) {
   const existing = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
 
   if (existing[0]) {
-    await db.update(users).set({ displayName: identity.fullName, lastSeenAt: new Date().toISOString() }).where(eq(users.email, normalizedEmail));
+    // Si esta petición no trae el nombre, se conserva el guardado.
+    const displayName = identity.fullName || existing[0].displayName;
+    await db.update(users).set({ displayName, lastSeenAt: new Date().toISOString() }).where(eq(users.email, normalizedEmail));
     await logAudit(normalizedEmail, "SESSION_STARTED", "iris_workspace", "SUCCESS");
-    return { ...existing[0], displayName: identity.fullName, lastSeenAt: new Date().toISOString() };
+    return { ...existing[0], displayName, lastSeenAt: new Date().toISOString() };
   }
 
   const configuredOwner = String(process.env.IRIS_OWNER_EMAIL || "").trim().toLowerCase();

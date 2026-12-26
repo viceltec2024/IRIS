@@ -36,7 +36,7 @@ test("provider probes never claim live_ok without keys", async () => {
   const all = await probeAllProviders({});
   assert.ok(all.providers.every(item => item.status !== "live_ok" || item.id === "cloudflare_ai"));
   assert.ok(all.providers.some(item => item.id === "openai" && item.status === "skipped_no_key"));
-  assert.ok(all.providers.some(item => item.id === "muse" && item.status === "skipped_no_key"));
+  assert.ok(all.providers.some(item => item.id === "grok" && item.status === "skipped_no_key"));
   assert.ok(all.providers.some(item => item.id === "elevenlabs" && item.status === "skipped_no_key"));
 });
 

@@ -5,6 +5,7 @@ import { auditEvents } from "../../../db/schema";
 import { provisionIrisUser } from "../../../lib/authz";
 import { lookupIpv4Country, parseDbIpCsv, type IpRange } from "../../../lib/iris-geo";
 import { enforceRateLimit } from "../../../lib/rate-limit";
+import { requireStepUp } from "../../../lib/iris-step-up";
 import {
   assembleThreatMap,
   parseDshield,
@@ -96,6 +97,8 @@ export async function GET(request: Request) {
   if (!identity) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const user = await provisionIrisUser(identity);
   if (user.status !== "ACTIVE") return Response.json({ error: "IRIS access is suspended." }, { status: 403 });
+  const stepUp = await requireStepUp(user.email);
+  if (stepUp) return stepUp;
   if (!(await enforceRateLimit(`iris-threat-map:${user.email}`, 20, 60 * 1000))) {
     return Response.json({ error: "Demasiadas consultas del mapa." }, { status: 429 });
   }

@@ -8,7 +8,7 @@ export type ModelProviderId =
   | "openai"
   | "elevenlabs"
   | "cloudflare_ai"
-  | "muse"
+  | "grok"
   | "local_iris";
 
 export type ModelProviderStatus = {
@@ -29,8 +29,8 @@ export type ModelCoordinationReport = {
 type BindingFlags = {
   OPENAI_API_KEY?: string;
   ELEVENLABS_API_KEY?: string;
-  MODEL_API_KEY?: string;
-  MUSE_API_KEY?: string;
+  XAI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
   AI?: unknown;
 };
 
@@ -45,7 +45,7 @@ export function buildModelCoordinationReport(
 ): ModelCoordinationReport {
   const openaiReady = hasSecret(bindings.OPENAI_API_KEY);
   const elevenReady = hasSecret(bindings.ELEVENLABS_API_KEY);
-  const museReady = hasSecret(bindings.MODEL_API_KEY) || hasSecret(bindings.MUSE_API_KEY);
+  const grokReady = hasSecret(bindings.XAI_API_KEY);
   const cfAiReady = Boolean(bindings.AI);
 
   const coordinators: ModelProviderStatus[] = [
@@ -74,17 +74,17 @@ export function buildModelCoordinationReport(
       provenInCode: true,
     },
     {
-      id: "muse",
-      label: "Meta Muse (Model API)",
-      role: language === "es" ? "Edición / reescritura en Ask IRIS" : "Edit / rewrite in Ask IRIS",
-      status: museReady ? "configured_untested" : "missing",
-      detail: museReady
+      id: "grok",
+      label: "Grok (xAI)",
+      role: language === "es" ? "Respuestas en Ask IRIS cuando pides Grok" : "Ask IRIS answers when you ask for Grok",
+      status: grokReady ? "configured_untested" : "missing",
+      detail: grokReady
         ? (language === "es"
-          ? "MODEL_API_KEY presente. Ruta oficial https://api.meta.ai/v1 (muse-spark-1.3); live no confirmado aquí."
-          : "MODEL_API_KEY present. Official https://api.meta.ai/v1 (muse-spark-1.3); live not confirmed here.")
+          ? "Clave presente. Ruta oficial https://api.x.ai/v1; no sustituye una prueba live reciente."
+          : "Key present. Official https://api.x.ai/v1 path; does not replace a recent live proof.")
         : (language === "es"
-          ? "MODEL_API_KEY ausente. Edición usa borrador local Muse."
-          : "MODEL_API_KEY missing. Edit intents use the local Muse draft."),
+          ? "XAI_API_KEY ausente. Grok no responde en Ask IRIS."
+          : "XAI_API_KEY missing. Grok does not answer in Ask IRIS."),
       provenInCode: true,
     },
     {
@@ -122,13 +122,13 @@ export function buildModelCoordinationReport(
       "Una clave configurada no equivale a una integración probada en producción.",
       "agent-orchestration simula un tablero con temporizador; no crea workers reales.",
       "IRIS Creator genera agentes supervisados; el latido aprobado no ejecuta shell ni despliega.",
-      "Muse/OpenAI/ElevenLabs usan endpoints oficiales; no se declaran operativos sin prueba live.",
+      "OpenAI/Claude/Grok/ElevenLabs usan endpoints oficiales; no se declaran operativos sin prueba live.",
     ]
     : [
       "A configured key is not the same as a production-proven integration.",
       "agent-orchestration simulates a timer board; it does not spawn real workers.",
       "IRIS Creator builds supervised agents; an approved heartbeat does not run shell or deploy.",
-      "Muse/OpenAI/ElevenLabs use official endpoints; they are not claimed live without a proof call.",
+      "OpenAI/Claude/Grok/ElevenLabs use official endpoints; they are not claimed live without a proof call.",
     ];
 
   return { generatedAt: now, coordinators, notes };

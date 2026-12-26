@@ -1,15 +1,18 @@
 /**
  * Coordinación de proveedores IRIS:
- * - Muse (Meta) → edición / reescritura de texto
+ * - Claude (Anthropic) → análisis y respuestas
+ * - Grok (xAI) → respuestas cuando el usuario pide Grok
+ * - Edición / reescritura de texto → borrador local de IRIS
  * - ChatGPT (OpenAI) → análisis SOC con herramientas
  * - ElevenLabs → voz neural (TTS)
  * - Local mind → Wikipedia y fallback cuando no hay LLM o la pregunta no es SOC
  */
 
 import { isSocFollowUp, isSocQuestion } from "./iris-query.ts";
-import { isEditAssistRequest, isMuseConfigured } from "./iris-muse.ts";
+import { isEditAssistRequest } from "./iris-muse.ts";
+import { isGrokConfigured } from "./iris-grok.ts";
 
-export type IrisProviderId = "openai" | "muse" | "elevenlabs" | "local";
+export type IrisProviderId = "openai" | "claude" | "grok" | "elevenlabs" | "local";
 export type IrisRouteKind = "edit" | "agent" | "ask" | "voice";
 
 export type IrisProviderEnv = Record<string, string | undefined>;
@@ -57,10 +60,16 @@ export function listProviderStatus(env: IrisProviderEnv = {}): IrisProviderStatu
       endpoint: "https://api.openai.com/v1",
     },
     {
-      id: "muse",
-      configured: isMuseConfigured(env),
-      role: "Muse · edición de texto",
-      endpoint: "https://api.meta.ai/v1",
+      id: "claude",
+      configured: Boolean(readKey(env, "ANTHROPIC_API_KEY", "CLAUDE_API_KEY")),
+      role: "Claude · análisis y respuestas",
+      endpoint: "https://api.anthropic.com/v1",
+    },
+    {
+      id: "grok",
+      configured: isGrokConfigured(env),
+      role: "Grok · respuestas cuando pides Grok",
+      endpoint: "https://api.x.ai/v1",
     },
     {
       id: "elevenlabs",
@@ -84,10 +93,7 @@ export function routeIrisTextRequest(input: {
 }): IrisRouteDecision {
   const env = input.env || {};
   if (isEditAssistRequest(input.question)) {
-    if (isMuseConfigured(env)) {
-      return { kind: "edit", provider: "muse", reason: "edit_intent", model: "muse-spark-1.3" };
-    }
-    return { kind: "edit", provider: "local", reason: "edit_intent_without_muse_key", model: "muse-local-fallback" };
+    return { kind: "edit", provider: "local", reason: "edit_intent_local_draft", model: "iris-local-edit" };
   }
   if (openaiConfigured(env) && (isSocQuestion(input.question) || isSocFollowUp(input.question))) {
     return { kind: "agent", provider: "openai", reason: "soc_tools", model: "gpt-5.6-sol" };

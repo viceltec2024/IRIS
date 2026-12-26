@@ -72,6 +72,23 @@ const worker = {
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     headers.set("X-Frame-Options", "DENY");
     headers.set("Permissions-Policy", "camera=(), geolocation=(), payment=()");
+    // CSP. script-src keeps 'unsafe-inline' because Vinext streams inline RSC
+    // scripts without a nonce; jsdelivr + wasm-unsafe-eval are only for the
+    // in-browser Whisper fallback used when server transcription is unavailable.
+    headers.set("Content-Security-Policy", [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "img-src 'self' data: blob:",
+      "media-src 'self' blob: data:",
+      "connect-src 'self' ws: wss: https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://mainnet.base.org",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join("; "));
     if (isPublicAgentPath(url.pathname)) {
       for (const [key, value] of Object.entries(agentCorsHeaders())) headers.set(key, value);
     }

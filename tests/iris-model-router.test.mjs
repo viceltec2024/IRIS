@@ -9,16 +9,16 @@ import {
   routeIrisVoice,
 } from "../lib/iris-model-router.ts";
 
-test("router sends edit intents to Muse when MODEL_API_KEY is set", () => {
+test("router sends edit intents to the local IRIS draft", () => {
   const decision = routeIrisTextRequest({
     question: "Reescribe: activa el firewall",
     env: { MODEL_API_KEY: "LLM|test" },
   });
-  assert.equal(decision.provider, "muse");
+  assert.equal(decision.provider, "local");
   assert.equal(decision.kind, "edit");
 });
 
-test("router falls back to local muse draft without Muse key", () => {
+test("router uses the local draft for edit intents", () => {
   const decision = routeIrisTextRequest({
     question: "Edita esta recomendación",
     env: {},
@@ -64,13 +64,14 @@ test("voice routes to ElevenLabs or browser", () => {
 test("provider status never includes secret values", () => {
   const status = listProviderStatus({
     OPENAI_API_KEY: "sk-secret",
-    MODEL_API_KEY: "LLM|secret",
+    XAI_API_KEY: "xai-secret",
     ELEVENLABS_API_KEY: "el-secret",
   });
   const blob = JSON.stringify(status);
   assert.doesNotMatch(blob, /sk-secret|LLM\|secret|el-secret/);
   assert.equal(status.find(item => item.id === "openai")?.configured, true);
-  assert.equal(status.find(item => item.id === "muse")?.configured, true);
+  assert.equal(status.find(item => item.id === "grok")?.configured, true);
+  assert.equal(status.some(item => item.id === "muse"), false);
   assert.equal(status.find(item => item.id === "elevenlabs")?.configured, true);
 });
 

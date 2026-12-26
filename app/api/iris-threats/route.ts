@@ -8,6 +8,7 @@ import { userFriendlyName } from "../../../lib/iris-names";
 import { getDb } from "../../../db";
 import { users } from "../../../db/schema";
 import { eq } from "drizzle-orm";
+import { sameOriginRequest } from "../../../lib/iris-login-core";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,9 @@ export async function POST(request: Request) {
   if (user.role !== "ADMIN") {
     await logAudit(user.email, "GUARDIAN_ADMIN_ACTION", "guardian", "DENIED", { reason: "admin_required" });
     return Response.json({ error: "Solo un administrador puede actuar sobre amenazas." }, { status: 403 });
+  }
+  if (!sameOriginRequest(request.url, request.headers.get("origin"))) {
+    return Response.json({ error: "Origen no permitido." }, { status: 403 });
   }
   const body = await request.json().catch(() => ({})) as { action?: string; email?: string };
   const target = String(body.email || "").trim().toLowerCase();

@@ -5,10 +5,9 @@
  * Probes never authorize self_modify_core and never bypass human Guardian gates.
  */
 
-import { MUSE_BASE_URL, MUSE_EDIT_MODEL, museApiKey } from "./iris-muse.ts";
 import { redactSecrets } from "./iris-secret-hygiene.ts";
 
-export type ProviderProbeId = "openai" | "muse" | "elevenlabs" | "cloudflare_ai" | "local";
+export type ProviderProbeId = "openai" | "claude" | "grok" | "elevenlabs" | "cloudflare_ai" | "local";
 
 export type ProviderProbeResult = {
   id: ProviderProbeId;
@@ -84,16 +83,16 @@ export async function probeOpenAI(env: ProviderProbeEnv, now = new Date().toISOS
   }
 }
 
-export async function probeMuse(env: ProviderProbeEnv, now = new Date().toISOString()): Promise<ProviderProbeResult> {
-  const endpoint = `${MUSE_BASE_URL}/models`;
-  const apiKey = museApiKey(env);
+export async function probeGrok(env: ProviderProbeEnv, now = new Date().toISOString()): Promise<ProviderProbeResult> {
+  const endpoint = "https://api.x.ai/v1/models";
+  const apiKey = keyOf(env, "XAI_API_KEY") || keyOf(env, "GROK_API_KEY");
   if (!apiKey) {
     return {
-      id: "muse",
-      endpoint: MUSE_BASE_URL,
+      id: "grok",
+      endpoint: "https://api.x.ai/v1",
       configured: false,
       status: "skipped_no_key",
-      detail: "MODEL_API_KEY ausente. Edición usa muse-local.",
+      detail: "XAI_API_KEY ausente. Grok no responde en Ask IRIS.",
       checkedAt: now,
     };
   }
@@ -105,34 +104,34 @@ export async function probeMuse(env: ProviderProbeEnv, now = new Date().toISOStr
     const durationMs = Date.now() - started;
     if (!response.ok) {
       return {
-        id: "muse",
-        endpoint: MUSE_BASE_URL,
+        id: "grok",
+        endpoint: "https://api.x.ai/v1",
         configured: true,
         status: "live_failed",
         httpStatus: response.status,
         durationMs,
-        detail: `Meta Muse ${MUSE_EDIT_MODEL} probe HTTP ${response.status}. No se declara operativo.`,
+        detail: `Grok probe HTTP ${response.status}. No se declara operativo.`,
         checkedAt: now,
       };
     }
     return {
-      id: "muse",
-      endpoint: MUSE_BASE_URL,
+      id: "grok",
+      endpoint: "https://api.x.ai/v1",
       configured: true,
       status: "live_ok",
       httpStatus: response.status,
       durationMs,
-      detail: `Meta Muse API OK (modelo declarado ${MUSE_EDIT_MODEL}).`,
+      detail: "xAI API OK.",
       checkedAt: now,
     };
   } catch (error) {
     return {
-      id: "muse",
-      endpoint: MUSE_BASE_URL,
+      id: "grok",
+      endpoint: "https://api.x.ai/v1",
       configured: true,
       status: "live_failed",
       durationMs: Date.now() - started,
-      detail: redactSecrets(error instanceof Error ? error.message : "Muse network error"),
+      detail: redactSecrets(error instanceof Error ? error.message : "Grok network error"),
       checkedAt: now,
     };
   }
@@ -217,10 +216,66 @@ export function probeLocal(now = new Date().toISOString()): ProviderProbeResult 
   };
 }
 
+
+export async function probeClaude(env: ProviderProbeEnv, now = new Date().toISOString()): Promise<ProviderProbeResult> {
+  const endpoint = "https://api.anthropic.com/v1/models";
+  const apiKey = keyOf(env, "ANTHROPIC_API_KEY") || keyOf(env, "CLAUDE_API_KEY");
+  if (!apiKey) {
+    return {
+      id: "claude",
+      endpoint: "https://api.anthropic.com/v1",
+      configured: false,
+      status: "skipped_no_key",
+      detail: "ANTHROPIC_API_KEY ausente. Claude no responde en Ask IRIS.",
+      checkedAt: now,
+    };
+  }
+  const started = Date.now();
+  try {
+    const response = await fetch(endpoint, {
+      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+    });
+    const durationMs = Date.now() - started;
+    if (!response.ok) {
+      return {
+        id: "claude",
+        endpoint: "https://api.anthropic.com/v1",
+        configured: true,
+        status: "live_failed",
+        httpStatus: response.status,
+        durationMs,
+        detail: `Claude probe HTTP ${response.status}. No se declara operativo.`,
+        checkedAt: now,
+      };
+    }
+    return {
+      id: "claude",
+      endpoint: "https://api.anthropic.com/v1",
+      configured: true,
+      status: "live_ok",
+      httpStatus: response.status,
+      durationMs,
+      detail: "Claude API OK.",
+      checkedAt: now,
+    };
+  } catch (error) {
+    return {
+      id: "claude",
+      endpoint: "https://api.anthropic.com/v1",
+      configured: true,
+      status: "live_failed",
+      durationMs: Date.now() - started,
+      detail: redactSecrets(error instanceof Error ? error.message : "Claude network error"),
+      checkedAt: now,
+    };
+  }
+}
+
 export async function probeAllProviders(env: ProviderProbeEnv, now = new Date().toISOString()) {
-  const [openai, muse, elevenlabs] = await Promise.all([
+  const [openai, claude, grok, elevenlabs] = await Promise.all([
     probeOpenAI(env, now),
-    probeMuse(env, now),
+    probeClaude(env, now),
+    probeGrok(env, now),
     probeElevenLabs(env, now),
   ]);
   return {
@@ -228,7 +283,8 @@ export async function probeAllProviders(env: ProviderProbeEnv, now = new Date().
     providers: [
       probeLocal(now),
       openai,
-      muse,
+      claude,
+      grok,
       elevenlabs,
       probeCloudflareAi(env, now),
     ],

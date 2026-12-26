@@ -6,7 +6,7 @@ const SECRET_PATTERNS = [
   /\bsk-[a-zA-Z0-9]{16,}\b/g,
   /\bsk_(?:live|test)_[a-zA-Z0-9]{16,}\b/g,
   /\bLLM\|[^\s"']{8,}\b/g,
-  /\b(OPENAI|ELEVENLABS|MODEL|MUSE|STRIPE)_API_KEY\s*[:=]\s*["']?[^"'\s]+/gi,
+  /\b(OPENAI|ELEVENLABS|MODEL|MUSE|XAI|GROK|ANTHROPIC|STRIPE)_API_KEY\s*[:=]\s*["']?[^"'\s]+/gi,
 ];
 
 export function containsPossibleSecret(value: string) {

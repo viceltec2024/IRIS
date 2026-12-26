@@ -7,12 +7,13 @@ type Language = "es" | "en";
 type ListedProvider = { id: string; configured: boolean; role?: string };
 type ProbeProvider = { id: string; status?: string; configured?: boolean; detail?: string };
 
-const ORDER = ["local", "openai", "muse", "elevenlabs"] as const;
+const ORDER = ["local", "openai", "claude", "grok", "elevenlabs"] as const;
 
 const NAMES: Record<string, string> = {
   local: "IRIS local",
   openai: "OpenAI",
-  muse: "Muse",
+  claude: "Claude",
+  grok: "Grok",
   elevenlabs: "ElevenLabs",
 };
 

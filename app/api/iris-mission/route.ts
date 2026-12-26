@@ -19,6 +19,7 @@ import { assertOrgWithinLimits, recordUsageEvent } from "../../../lib/iris-usage
 import { boundedRecordId, optionalRevision, requireRecordId } from "../../../lib/iris-input";
 import { sameOriginRequest } from "../../../lib/iris-login-core";
 import { requireStepUp } from "../../../lib/iris-step-up";
+import { requireNotQuarantined } from "../../../lib/iris-threats";
 import { concurrencyErrorBody, isConcurrencyError } from "../../../lib/iris-cas-core";
 
 export const dynamic = "force-dynamic";
@@ -85,6 +86,8 @@ export async function POST(request: Request) {
   if (!user || user.status !== "ACTIVE") return Response.json({ error: "Unauthorized" }, { status: 401 });
   const stepUp = await requireStepUp(user.email);
   if (stepUp) return stepUp;
+  const quarantined = await requireNotQuarantined(user.email);
+  if (quarantined) return quarantined;
 
   if (!(await enforceRateLimit(`iris-mission:${user.email}`, 30, 60 * 1000))) {
     await logAudit(user.email, "IRIS_MISSION", "mission", "DENIED", { reason: "rate_limited" });

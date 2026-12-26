@@ -10,6 +10,7 @@ import { loadOrgDeskValue } from "../../../lib/iris-org-store";
 import { parseMemoryStore } from "../../../lib/iris-memory";
 import { requireOrgContext } from "../../../lib/iris-tenant";
 import { enforceRateLimit } from "../../../lib/rate-limit";
+import { requireStepUp } from "../../../lib/iris-step-up";
 import { securityPosture, verifyAuditLinks } from "../../../lib/iris-security-posture";
 import { BIOMETRIC_COOKIE } from "../../../lib/passkeys";
 import { sameOriginRequest } from "../../../lib/iris-login-core";
@@ -33,6 +34,9 @@ async function currentUser() {
 export async function GET() {
   const user = await currentUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (user.status !== "ACTIVE") return Response.json({ error: "El acceso a IRIS está suspendido." }, { status: 403 });
+  const stepUp = await requireStepUp(user.email);
+  if (stepUp) return stepUp;
   if (!(await enforceRateLimit(`iris-security:${user.email}`, 30, 60 * 1000))) {
     return Response.json({ error: "Demasiadas consultas de seguridad." }, { status: 429 });
   }
@@ -92,6 +96,9 @@ export async function GET() {
 export async function POST(request: Request) {
   const user = await currentUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (user.status !== "ACTIVE") return Response.json({ error: "El acceso a IRIS está suspendido." }, { status: 403 });
+  const stepUp = await requireStepUp(user.email);
+  if (stepUp) return stepUp;
   if (!sameOriginRequest(request.url, request.headers.get("origin"))) {
     return Response.json({ error: "Origen no permitido." }, { status: 403 });
   }

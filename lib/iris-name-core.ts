@@ -7,7 +7,7 @@
 
 const NAME_RE = /^[\p{L}][\p{L}\p{M}' .-]{0,38}[\p{L}\p{M}]$|^[\p{L}]$/u;
 const COMMAND_RE = /^(?:por favor,?\s+)?(?:ll[aá]mame|me llamo|mi nombre es|dime|call me|my name is)\s+(.+?)[\s.!]*$/iu;
-const NOT_A_NAME = new Set(["iris", "admin", "administrador", "root", "system", "sistema", "usuario", "user", "nadie", "nobody"]);
+const NOT_A_NAME = new Set(["iris", "admin", "administrador", "root", "system", "sistema", "usuario", "user", "nadie", "nobody", "owner", "operador", "operator", "local", "test", "guest", "invitado"]);
 
 function titleCase(value: string) {
   return value
@@ -40,6 +40,13 @@ export function extractNameCommand(text: string): string | null {
   const candidate = match[1].replace(/^["'«“]|["'»”]$/g, "").trim();
   if (/^dime\b/i.test(trimmed) && candidate.includes(" ")) return null;
   return cleanPreferredName(candidate);
+}
+
+/** True when the message is a "llámame X" request, even if X is not a usable name. */
+export function isNameCommand(text: string): boolean {
+  const trimmed = String(text || "").trim();
+  if (/^(?:por favor,?\s+)?dime\b/i.test(trimmed)) return false;
+  return trimmed.length <= 80 && COMMAND_RE.test(trimmed);
 }
 
 function nameFromEmail(email: string): string | null {

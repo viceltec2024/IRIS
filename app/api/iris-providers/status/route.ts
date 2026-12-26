@@ -6,6 +6,7 @@ import { probeAllProviders } from "../../../../lib/iris-provider-probe";
 import { requireOrgContext } from "../../../../lib/iris-tenant";
 import { recordOrgObs } from "../../../../lib/iris-obs-store";
 import { requireStepUp } from "../../../../lib/iris-step-up";
+import { loadBrainSnapshot } from "../../../../lib/iris-brain-store";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
 
   const bindings = env as unknown as Record<string, string | undefined>;
   const providers = listProviderStatus(bindings);
+  const brain = await loadBrainSnapshot();
   const voice = routeIrisVoice(bindings);
   const wantProbe = new URL(request.url).searchParams.get("probe") === "1";
   let probes = null as Awaited<ReturnType<typeof probeAllProviders>> | null;
@@ -73,6 +75,7 @@ export async function GET(request: Request) {
   return Response.json({
     refreshedAt: new Date().toISOString(),
     providers,
+    brain: { connected: brain.connected, brainName: brain.brainName, memoryCount: brain.memoryCount, syncedAt: brain.syncedAt, sharedWith: ["claude", "grok", "openai"] },
     voice,
     probes,
     probeSummary,
@@ -81,7 +84,7 @@ export async function GET(request: Request) {
       note: "Una clave configurada no prueba integración live. Usa probe=1 o POST /api/iris-coordinator probe_providers. Solo liveVerified=true (HTTP real OK) significa probado en vivo.",
     },
     coordination: {
-      edit: "muse",
+      edit: "local",
       analysis: "openai",
       speech: voice.provider === "elevenlabs" ? "elevenlabs" : "browser",
       fallback: "local",
