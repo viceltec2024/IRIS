@@ -1,7 +1,7 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
-import { isPublicAgentPath, trustedIdentityHosts, withoutUntrustedIdentity } from "../lib/iris-origin";
+import { crossSiteMutationBlocked, isPublicAgentPath, localDevHostBlocked, trustedIdentityHosts, withoutUntrustedIdentity } from "../lib/iris-origin";
 
 interface Env {
   ASSETS: Fetcher;
@@ -51,6 +51,16 @@ const worker = {
     );
     const url = new URL(request.url);
 
+    // Acceso local de desarrollo: solo desde esta máquina (ver localDevHostBlocked).
+    const localDevAuth = process.env.NODE_ENV !== "production" && String(process.env.IRIS_DEV_SKIP_STEPUP || "") === "1";
+    if (localDevHostBlocked(request, localDevAuth)) {
+      return withSecurityHeaders(new Response("Forbidden", { status: 403, headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" } }), url.pathname);
+    }
+    // CSRF central para POST/PUT/PATCH/DELETE (ver crossSiteMutationBlocked).
+    if (crossSiteMutationBlocked(request)) {
+      return withSecurityHeaders(Response.json({ error: "Origen no permitido." }, { status: 403, headers: { "Cache-Control": "no-store" } }), url.pathname);
+    }
+
     if (url.pathname === "/_vinext/image") {
       const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
       return handleImageOptimization(request, {
@@ -67,11 +77,21 @@ const worker = {
     }
 
     const response = await handler.fetch(request, env, ctx);
+    return withSecurityHeaders(response, url.pathname);
+  },
+};
+
+function withSecurityHeaders(response: Response, pathname: string): Response {
     const headers = new Headers(response.headers);
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     headers.set("X-Frame-Options", "DENY");
     headers.set("Permissions-Policy", "camera=(), geolocation=(), payment=()");
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    headers.set("X-Permitted-Cross-Domain-Policies", "none");
+    // Las respuestas no deben poder incrustarse desde otro origen.
+    // Las rutas públicas del agente conservan su CORS propio.
+    if (!isPublicAgentPath(pathname)) headers.set("Cross-Origin-Resource-Policy", "same-origin");
     // CSP. script-src keeps 'unsafe-inline' because Vinext streams inline RSC
     // scripts without a nonce; jsdelivr + wasm-unsafe-eval are only for the
     // in-browser Whisper fallback used when server transcription is unavailable.
@@ -89,12 +109,11 @@ const worker = {
       "form-action 'self'",
       "frame-ancestors 'none'",
     ].join("; "));
-    if (isPublicAgentPath(url.pathname)) {
+    if (isPublicAgentPath(pathname)) {
       for (const [key, value] of Object.entries(agentCorsHeaders())) headers.set(key, value);
     }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-  },
-};
+}
 
 function agentCorsHeaders() {
   return {

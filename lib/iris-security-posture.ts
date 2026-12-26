@@ -23,6 +23,12 @@ export type PostureInput = {
   auditChainOk: boolean | null;
   pendingLessons: number;
   approvedLessons: number;
+  /** Protección central del Worker contra escrituras desde otro sitio. */
+  crossSiteGuard?: boolean;
+  /** En modo local, el Worker solo acepta peticiones por localhost. */
+  localHostGuard?: boolean;
+  /** script-src de la CSP que envía el Worker. */
+  cspScriptSrc?: string;
 };
 
 export function securityPosture(input: PostureInput, language: "es" | "en" = "es") {
@@ -83,6 +89,40 @@ export function securityPosture(input: PostureInput, language: "es" | "en" = "es
         : (es ? `${input.devicesOnline} de ${input.devicesTotal} en línea.` : `${input.devicesOnline} of ${input.devicesTotal} online.`),
     },
   ];
+  if (input.crossSiteGuard !== undefined) {
+    checks.push({
+      id: "cross_site_guard",
+      ok: input.crossSiteGuard,
+      scored: true,
+      label: es ? "Escrituras desde otro sitio bloqueadas" : "Cross-site writes blocked",
+      detail: input.crossSiteGuard
+        ? (es ? "El Worker rechaza POST, PUT, PATCH y DELETE marcados como cross-site o con un Origin distinto, en todas las rutas con sesión." : "The Worker rejects POST, PUT, PATCH and DELETE marked cross-site or with a different Origin, on every session route.")
+        : (es ? "No se encontró la protección central contra CSRF en el Worker." : "The central CSRF protection was not found in the Worker."),
+    });
+  }
+  if (input.devSkipStepUp && !input.production && input.localHostGuard !== undefined) {
+    checks.push({
+      id: "local_host_guard",
+      ok: input.localHostGuard,
+      scored: true,
+      label: es ? "Acceso local solo desde esta máquina" : "Local access only from this machine",
+      detail: input.localHostGuard
+        ? (es ? "Con el acceso local activo, el Worker solo acepta localhost, 127.0.0.1 o ::1. La red local y el DNS rebinding quedan fuera." : "With local access on, the Worker only accepts localhost, 127.0.0.1 or ::1. The local network and DNS rebinding are kept out.")
+        : (es ? "El acceso local entra como propietario y no se limita a esta máquina." : "Local access signs in as the owner and is not limited to this machine."),
+    });
+  }
+  if (input.cspScriptSrc !== undefined) {
+    const unsafeInline = /'unsafe-inline'/.test(input.cspScriptSrc);
+    checks.push({
+      id: "csp_scripts",
+      ok: !unsafeInline,
+      scored: true,
+      label: es ? "CSP sin scripts inline" : "CSP without inline scripts",
+      detail: unsafeInline
+        ? (es ? "script-src todavía permite 'unsafe-inline' porque Vinext envía scripts RSC inline sin nonce." : "script-src still allows 'unsafe-inline' because Vinext streams inline RSC scripts without a nonce.")
+        : (es ? "script-src no permite 'unsafe-inline'." : "script-src does not allow 'unsafe-inline'."),
+    });
+  }
   const scored = checks.filter(item => item.scored && item.ok !== null);
   const passed = scored.filter(item => item.ok).length;
   return {

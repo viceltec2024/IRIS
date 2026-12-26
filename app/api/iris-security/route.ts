@@ -14,6 +14,7 @@ import { requireStepUp } from "../../../lib/iris-step-up";
 import { securityPosture, verifyAuditLinks } from "../../../lib/iris-security-posture";
 import { BIOMETRIC_COOKIE } from "../../../lib/passkeys";
 import { sameOriginRequest } from "../../../lib/iris-login-core";
+import workerSource from "../../../worker/index.ts?raw";
 
 export const dynamic = "force-dynamic";
 
@@ -89,6 +90,10 @@ export async function GET() {
     auditChainOk: chain.ok,
     pendingLessons,
     approvedLessons,
+    // Se lee el código del Worker que atiende las peticiones, no una bandera aparte.
+    crossSiteGuard: /crossSiteMutationBlocked\(request\)/.test(workerSource),
+    localHostGuard: /localDevHostBlocked\(request, localDevAuth\)/.test(workerSource),
+    cspScriptSrc: workerSource.match(/"(script-src [^"]*)"/)?.[1] || "",
   });
   return Response.json({ posture, chain, sessions, billing: { mode: billing.mode, chargeEnabled: billing.chargeEnabled } });
 }

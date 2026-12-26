@@ -30,7 +30,9 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
     if (sessionEmail) return { displayName: sessionEmail, email: sessionEmail, fullName: null };
     if (devAuthEnabled()) {
       const rawDevEmail = (await cookies()).get(DEV_IDENTITY_COOKIE)?.value;
-      const devEmail = (rawDevEmail ? safeDecodeURIComponent(rawDevEmail) : null) || devDefaultEmail();
+      const cookieEmail = rawDevEmail ? safeDecodeURIComponent(rawDevEmail) : null;
+      // Una cookie local antigua con otra cuenta no cambia la identidad local.
+      const devEmail = cookieEmail && cookieEmail.toLowerCase() === devDefaultEmail() ? cookieEmail : devDefaultEmail();
       return { displayName: devEmail, email: devEmail.toLowerCase(), fullName: null };
     }
     return null;
