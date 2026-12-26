@@ -8,12 +8,15 @@ import {
   decideLessonPromotion,
   emptyMemoryStore,
   parseMemoryStore,
+  type MemoryRecord,
 } from "../../../lib/iris-memory";
-import { loadOrgDeskValue, saveOrgDeskValue } from "../../../lib/iris-org-store";
+import { loadOrgDeskValue, mutateOrgDeskValue } from "../../../lib/iris-org-store";
 import { readOrgObsSummary, recordOrgObs } from "../../../lib/iris-obs-store";
 import { enforceRateLimit } from "../../../lib/rate-limit";
 import { requireOrgContext } from "../../../lib/iris-tenant";
 import { requireRecordId } from "../../../lib/iris-input";
+import { requireStepUp } from "../../../lib/iris-step-up";
+import { concurrencyErrorBody, isConcurrencyError } from "../../../lib/iris-cas-core";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +28,8 @@ async function currentUser() {
 export async function GET(request: Request) {
   const user = await currentUser();
   if (!user || user.status !== "ACTIVE") return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const stepUp = await requireStepUp(user.email);
+  if (stepUp) return stepUp;
   const language = new URL(request.url).searchParams.get("language") === "en" ? "en" : "es";
   const ctx = await requireOrgContext(user.email);
   const loaded = await loadOrgDeskValue({ kind: "memory", organizationId: ctx.organization.id, email: user.email });
@@ -43,6 +48,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const user = await currentUser();
   if (!user || user.status !== "ACTIVE") return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const stepUp = await requireStepUp(user.email);
+  if (stepUp) return stepUp;
 
   if (!(await enforceRateLimit(`iris-evals:${user.email}`, 20, 60 * 1000))) {
     await logAudit(user.email, "IRIS_EVALS", "evals", "DENIED", { reason: "rate_limited" });
@@ -57,8 +64,7 @@ export async function POST(request: Request) {
   const language = body.language === "en" ? "en" : "es";
   const ctx = await requireOrgContext(user.email, { mutate: true });
   const orgId = ctx.organization.id;
-  const loaded = await loadOrgDeskValue({ kind: "memory", organizationId: orgId, email: user.email });
-  const store = loaded.value ? parseMemoryStore(loaded.value) : emptyMemoryStore();
+  const readStore = (value: string) => (value ? parseMemoryStore(value) : emptyMemoryStore());
 
   try {
     if (body.action === "run") {
@@ -66,7 +72,7 @@ export async function POST(request: Request) {
         id: crypto.randomUUID(),
         language,
       });
-      let next = appendMemory(store, {
+      const evalRecord: MemoryRecord = {
         id: crypto.randomUUID(),
         kind: "eval_result",
         title: language === "es" ? `Eval ${report.summary.passRate}%` : `Eval ${report.summary.passRate}%`,
@@ -80,9 +86,9 @@ export async function POST(request: Request) {
         createdBy: user.email,
         promotion: "none",
         sourceId: report.id,
-      });
-      if (report.summary.failed > 0) {
-        next = appendMemory(next, buildLessonFromEval({
+      };
+      const lessonRecord = report.summary.failed > 0
+        ? buildLessonFromEval({
           id: crypto.randomUUID(),
           evalId: report.id,
           title: language === "es" ? "Lección: reforzar casos fallidos" : "Lesson: reinforce failed cases",
@@ -92,14 +98,19 @@ export async function POST(request: Request) {
           score: report.summary.passRate,
           actorEmail: user.email,
           now: report.ranAt,
-        }));
-      }
-      await saveOrgDeskValue({
+        })
+        : null;
+      // La memoria se relee y se vuelve a añadir si otro escritor ganó, así una
+      // aprobación humana simultánea no se pierde.
+      const next = await mutateOrgDeskValue({
         kind: "memory",
         organizationId: orgId,
         email: user.email,
-        expectedUpdatedAt: loaded.updatedAt,
-        value: JSON.stringify(next),
+        mutate: value => {
+          let updated = appendMemory(readStore(value), evalRecord);
+          if (lessonRecord) updated = appendMemory(updated, lessonRecord);
+          return { value: JSON.stringify(updated), result: updated };
+        },
       });
       await logAudit(user.email, "IRIS_EVAL_RUN", report.id, "SUCCESS", {
         passRate: report.summary.passRate,
@@ -122,13 +133,15 @@ export async function POST(request: Request) {
 
     if (body.action === "approve_lesson" || body.action === "reject_lesson") {
       const decision = body.action === "approve_lesson" ? "approve" : "reject";
-      const result = decideLessonPromotion(store, requireRecordId(body.lessonId, language), decision, user.email);
-      await saveOrgDeskValue({
+      const lessonId = requireRecordId(body.lessonId, language);
+      const result = await mutateOrgDeskValue({
         kind: "memory",
         organizationId: orgId,
         email: user.email,
-        expectedUpdatedAt: loaded.updatedAt,
-        value: JSON.stringify(result.store),
+        mutate: value => {
+          const decided = decideLessonPromotion(readStore(value), lessonId, decision, user.email);
+          return { value: JSON.stringify(decided.store), result: decided };
+        },
       });
       await logAudit(user.email, decision === "approve" ? "IRIS_LESSON_APPROVED" : "IRIS_LESSON_REJECTED", result.record.id, "SUCCESS", {
         sourceId: result.record.sourceId || "",
@@ -138,6 +151,7 @@ export async function POST(request: Request) {
 
     return Response.json({ error: "Unknown action" }, { status: 400 });
   } catch (error) {
+    if (isConcurrencyError(error)) return Response.json(concurrencyErrorBody(language), { status: 409 });
     const message = error instanceof Error ? error.message : "evals";
     await logAudit(user.email, "IRIS_EVAL_DENIED", "evals", "DENIED", { message, action: body.action }, orgId);
     return Response.json({ error: message }, { status: 400 });

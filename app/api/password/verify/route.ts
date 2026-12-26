@@ -4,11 +4,14 @@ import { issueBiometricSession } from "../../../../lib/passkeys";
 import { validPasswordInput } from "../../../../lib/iris-login-core";
 import { canAttemptPassword, verifyPassword } from "../../../../lib/passwords";
 import { requestOriginMeta } from "../../../../lib/iris-client-ip";
+import { suspendedResponse } from "../../../../lib/iris-step-up";
 
 export async function POST(request: Request) {
   const identity = await getChatGPTUser();
   if (!identity) return Response.json({ error: "Authentication required" }, { status: 401 });
   const user = await provisionIrisUser(identity);
+  const suspended = suspendedResponse(user.status);
+  if (suspended) return suspended;
   if (!(await canAttemptPassword(user.email))) {
     await logAudit(user.email, "IRIS_PASSWORD_VERIFIED", "step_up_access", "DENIED", { reason: "rate_limited", ...requestOriginMeta(request) });
     return Response.json({ error: "Demasiados intentos. Espera 15 minutos." }, { status: 429 });
