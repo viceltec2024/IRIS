@@ -26,6 +26,43 @@ function irisHmrBehindProxy(): Plugin {
   };
 }
 
+/**
+ * El servidor de desarrollo no entrega por HTTP los archivos generados del
+ * servidor, los registros ni los volcados de compilación. server.fs.deny no
+ * cubría /dist/server/index.js, que se servía con 200/500 y el bundle dentro.
+ */
+function irisDenyGeneratedFiles(): Plugin {
+  const blocked = [
+    /^\/dist\/server(\/|$)/,
+    /^\/\.sites-runtime(\/|$)/,
+    /^\/\.wrangler(\/|$)/,
+    /\.log$/,
+    /\.tsbuildinfo$/,
+    /^\/\.dev-server\.pid$/,
+  ];
+  return {
+    name: "iris-deny-generated-files",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        let pathname = (req.url || "/").split("?")[0];
+        try { pathname = decodeURIComponent(pathname); } catch { /* keep raw */ }
+        pathname = pathname.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/\.\//g, "/");
+        if (pathname.startsWith("/@fs/")) pathname = pathname.slice(4);
+        const rooted = pathname.startsWith("/workspace/iris-app/") ? pathname.slice("/workspace/iris-app".length) : pathname;
+        if (blocked.some(rule => rule.test(rooted) || rule.test(pathname))) {
+          res.statusCode = 403;
+          res.setHeader("Content-Type", "text/plain");
+          res.setHeader("Cache-Control", "no-store");
+          res.end("Forbidden");
+          return;
+        }
+        next();
+      });
+    },
+  };
+}
+
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
 
@@ -105,8 +142,31 @@ export default defineConfig(async ({ command, mode }) => {
 
   return {
     server: {
-      host: true,
-      allowedHosts: true,
+      // Solo esta máquina. Escuchar en todas las interfaces permitía llegar al
+      // panel desde la red local y, cambiando la cabecera Host a localhost,
+      // entrar como propietario local. El agente del Mac usa por defecto la URL
+      // de producción, así que no necesita la red local contra este servidor.
+      host: "127.0.0.1",
+      // Vite rechaza cabeceras Host ajenas (protección contra DNS rebinding),
+      // también en los archivos que sirve directamente.
+      allowedHosts: ["localhost", "127.0.0.1", "[::1]"],
+      headers: {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+      },
+      fs: {
+        // Keep Vite defaults, and block the generated Wrangler config.
+        // That file holds the local provider keys and was downloadable at /dist/server/wrangler.json.
+        // También se ocultan registros, volcados de compilación y el bundle del servidor.
+        deny: [
+          ".env", ".env.*", "*.{crt,pem}", "**/.git/**",
+          "dist/server/wrangler.json", "**/dist/server/wrangler.json", "**/.wrangler/**",
+          "*.log", "**/*.log", "*.tsbuildinfo", ".dev-server.pid",
+          "dist/server/**", ".sites-runtime/**",
+        ],
+      },
       hmr: {
         overlay: false,
       },
@@ -117,6 +177,7 @@ export default defineConfig(async ({ command, mode }) => {
     define,
     plugins: [
       irisHmrBehindProxy(),
+      irisDenyGeneratedFiles(),
       vinext(),
       sites(),
       cloudflare({

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { crossSiteMutationBlocked, localDevHostBlocked, requestHostname } from "../lib/iris-origin.ts";
+import { apiBodyTooLarge, crossSiteMutationBlocked, crossSiteReadSideEffect, localDevHostBlocked, requestHostname } from "../lib/iris-origin.ts";
 import { securityPosture } from "../lib/iris-security-posture.ts";
 
 const req = (url, method = "GET", headers = {}) => new Request(url, { method, headers });
@@ -66,4 +66,29 @@ test("la postura muestra las protecciones nuevas y la CSP no estricta", () => {
   assert.equal(byId.csp_scripts.ok, false);
   const prod = securityPosture({ ...base, devSkipStepUp: false, production: true, localHostGuard: true });
   assert.equal(prod.checks.some(item => item.id === "local_host_guard"), false);
+});
+
+test("un GET desde otro sitio no debe guardar estado", () => {
+  const url = "http://127.0.0.1:5173/api/iris-purchases";
+  assert.equal(crossSiteReadSideEffect(req(url, "GET", { "sec-fetch-site": "cross-site" })), true);
+  assert.equal(crossSiteReadSideEffect(req(url, "GET", { "sec-fetch-site": "same-site" })), true);
+  assert.equal(crossSiteReadSideEffect(req(url, "GET", { referer: "https://evil.example/page" })), true);
+  assert.equal(crossSiteReadSideEffect(req(url, "GET", { "sec-fetch-site": "same-origin", referer: "http://127.0.0.1:5173/dashboard" })), false);
+  assert.equal(crossSiteReadSideEffect(req(url, "GET", { "sec-fetch-site": "none" })), false);
+  assert.equal(crossSiteReadSideEffect(req(url)), false);
+});
+
+test("las peticiones de API con cuerpo demasiado grande se rechazan", () => {
+  const url = "http://127.0.0.1:5173/api/ask-iris";
+  assert.equal(apiBodyTooLarge(req(url, "POST", { "content-length": String(5 * 1024 * 1024) })), true);
+  assert.equal(apiBodyTooLarge(req(url, "POST", { "content-length": "2048" })), false);
+  assert.equal(apiBodyTooLarge(req("http://127.0.0.1:5173/api/iris-transcribe", "POST", { "content-length": String(2_100_000) })), false);
+  assert.equal(apiBodyTooLarge(req(url, "POST")), false);
+});
+
+test("el Worker no confía en cabeceras de identidad por ser loopback y limita escrituras", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  assert.ok(worker.includes("false,\n    );"));
+  assert.match(worker, /apiBodyTooLarge\(request\)/);
+  assert.match(worker, /mutationRateLimited\(request, url\.pathname\)/);
 });

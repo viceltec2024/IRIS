@@ -148,8 +148,11 @@ test("local dashboard access signs in on this machine, not ChatGPT", () => {
   assert.match(auth, /devDefaultEmail\(\)/);
   assert.match(auth, /\/dev\/sign-in\?return_to=/);
   assert.match(signIn, /text\/html; charset=utf-8/);
-  assert.match(vite, /allowedHosts:\s*true/);
-  assert.match(vite, /host:\s*true/);
+  // El servidor de desarrollo solo escucha en esta máquina.
+  assert.match(vite, /host:\s*"127\.0\.0\.1"/);
+  assert.doesNotMatch(vite, /host:\s*true/);
+  assert.match(vite, /allowedHosts:\s*\["localhost"/);
+  assert.match(vite, /\*\*\/dist\/server\/wrangler\.json/);
   assert.match(vite, /overlay:\s*false/);
   assert.match(vite, /iris-hmr-behind-proxy/);
   assert.match(vite, /send was called before connect/);

@@ -139,3 +139,38 @@ export function crossSiteMutationBlocked(request: Request): boolean {
     return true;
   }
 }
+
+/**
+ * Algunas rutas GET guardan estado (latidos del creador, propuestas de compra,
+ * billetera local). El filtro CSRF solo mira POST/PUT/PATCH/DELETE, así que una
+ * página externa podría provocar esas escrituras con un GET. Si el navegador
+ * marca la petición como cross-site o same-site, o trae un Referer de otro
+ * origen, la ruta responde igual pero no guarda nada. Sin esas cabeceras
+ * (clientes que no son navegador) se mantiene el comportamiento anterior.
+ */
+export function crossSiteReadSideEffect(request: Request): boolean {
+  const site = (request.headers.get("sec-fetch-site") || "").toLowerCase();
+  if (site === "cross-site" || site === "same-site") return true;
+  const referer = request.headers.get("referer");
+  if (!referer) return false;
+  try {
+    const from = new URL(referer);
+    const url = new URL(request.url);
+    if (from.origin === url.origin) return false;
+    const host = (request.headers.get("host") || url.host).split(",")[0].trim().toLowerCase();
+    return from.host.toLowerCase() !== host;
+  } catch {
+    return true;
+  }
+}
+
+/** Tamaño máximo del cuerpo de una petición a la API (la transcripción admite audio de hasta 2 MB). */
+export const IRIS_MAX_API_BODY_BYTES = 4 * 1024 * 1024;
+
+export function apiBodyTooLarge(request: Request, maxBytes = IRIS_MAX_API_BODY_BYTES): boolean {
+  const method = request.method.toUpperCase();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
+  if (!new URL(request.url).pathname.startsWith("/api/")) return false;
+  const declared = Number(request.headers.get("content-length") || "");
+  return Number.isFinite(declared) && declared > maxBytes;
+}

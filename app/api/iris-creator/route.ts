@@ -27,6 +27,7 @@ import {
 } from "../../../lib/iris-agent-runtime";
 import { boundedObjectPayload, boundedRecordId, optionalRevision, requireRecordId } from "../../../lib/iris-input";
 import { sameOriginRequest } from "../../../lib/iris-login-core";
+import { crossSiteReadSideEffect } from "../../../lib/iris-origin";
 import { emptyMemoryStore, parseMemoryStore } from "../../../lib/iris-memory";
 import { recordOrgObs } from "../../../lib/iris-obs-store";
 import { queueStats } from "../../../lib/iris-job-queue";
@@ -91,6 +92,15 @@ export async function GET(request: Request) {
   }
   const memoryLoaded = await loadOrgDeskValue({ kind: "memory", organizationId: ctx.organization.id, email: user.email });
   const memory = memoryLoaded.value ? parseMemoryStore(memoryLoaded.value) : emptyMemoryStore();
+  // Un GET desde otro sitio lee el estado guardado, pero no procesa ni guarda latidos.
+  if (crossSiteReadSideEffect(request)) {
+    return Response.json({
+      ...deskPayload(state, language),
+      organizationId: ctx.organization.id,
+      queue: queueStats(state.queue),
+      ticks: [],
+    });
+  }
   let next = enqueueApprovedAgentTicks({ state, ownerEmail: user.email });
   const drained = processAgentTickQueue({
     state: next,

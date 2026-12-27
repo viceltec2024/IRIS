@@ -1,3 +1,4 @@
+import { crossSiteReadSideEffect } from "../../../lib/iris-origin";
 import { eq } from "drizzle-orm";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { getDb } from "../../../db";
@@ -46,12 +47,14 @@ async function irisTokenAddress() {
   return row?.value || "";
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await currentUser();
   if (!user || user.status !== "ACTIVE") return Response.json({ error: "Unauthorized" }, { status: 401 });
   const stepUp = await requireStepUp(user.email);
   if (stepUp) return stepUp;
   const { key, state } = await loadDesk(user.email);
+  // Un GET desde otro sitio no genera ni guarda propuestas pendientes.
+  if (crossSiteReadSideEffect(request)) return Response.json(state);
   const next = materializeDueProposals(state, await irisTokenAddress());
   if (JSON.stringify(next) !== JSON.stringify(state)) await saveDesk(user.email, key, next);
   return Response.json(next);

@@ -1,7 +1,8 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
-import { crossSiteMutationBlocked, isPublicAgentPath, localDevHostBlocked, trustedIdentityHosts, withoutUntrustedIdentity } from "../lib/iris-origin";
+import { apiBodyTooLarge, crossSiteMutationBlocked, isPublicAgentPath, localDevHostBlocked, trustedIdentityHosts, withoutUntrustedIdentity } from "../lib/iris-origin";
+import { enforceRateLimit } from "../lib/rate-limit";
 
 interface Env {
   ASSETS: Fetcher;
@@ -47,7 +48,9 @@ const worker = {
     const request = withoutUntrustedIdentity(
       incoming,
       trustedIdentityHosts(String(env.IRIS_TRUSTED_HOSTS || process.env.IRIS_TRUSTED_HOSTS || "")),
-      process.env.NODE_ENV !== "production",
+      // En desarrollo tampoco se confía en las cabeceras de identidad solo
+      // porque el host sea loopback: el acceso local usa su propia identidad.
+      false,
     );
     const url = new URL(request.url);
 
@@ -59,6 +62,14 @@ const worker = {
     // CSRF central para POST/PUT/PATCH/DELETE (ver crossSiteMutationBlocked).
     if (crossSiteMutationBlocked(request)) {
       return withSecurityHeaders(Response.json({ error: "Origen no permitido." }, { status: 403, headers: { "Cache-Control": "no-store" } }), url.pathname);
+    }
+    // Tamaño máximo del cuerpo en las rutas de API.
+    if (apiBodyTooLarge(request)) {
+      return withSecurityHeaders(Response.json({ error: "Solicitud demasiado grande." }, { status: 413, headers: { "Cache-Control": "no-store" } }), url.pathname);
+    }
+    // Límite común de escrituras por ruta. Las rutas con su propio límite siguen aplicándolo.
+    if (await mutationRateLimited(request, url.pathname)) {
+      return withSecurityHeaders(Response.json({ error: "Demasiadas solicitudes." }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }), url.pathname);
     }
 
     if (url.pathname === "/_vinext/image") {
@@ -80,6 +91,24 @@ const worker = {
     return withSecurityHeaders(response, url.pathname);
   },
 };
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Límite común: 240 escrituras por minuto y ruta. Las rutas públicas del agente
+ * y MCP ya tienen su propio límite. Si la base de datos no responde, no se
+ * bloquea la petición: las comprobaciones de sesión siguen aplicándose.
+ */
+async function mutationRateLimited(request: Request, pathname: string): Promise<boolean> {
+  if (!MUTATING_METHODS.has(request.method.toUpperCase())) return false;
+  if (!pathname.startsWith("/api/")) return false;
+  if (isPublicAgentPath(pathname) || pathname === "/api/mcp") return false;
+  try {
+    return !(await enforceRateLimit(`mutation:${pathname}`, 240, 60 * 1000));
+  } catch {
+    return false;
+  }
+}
 
 function withSecurityHeaders(response: Response, pathname: string): Response {
     const headers = new Headers(response.headers);

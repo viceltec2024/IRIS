@@ -8,6 +8,18 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Los archivos locales con claves solo deben poder leerlos su propietario.
+# El build vuelve a generar dist/server/wrangler.json, así que se corrige en cada arranque.
+restrict_secret_files() {
+  local project_root="$1"
+  for secret_file in "${project_root}/.env.local" "${project_root}/dist/server/wrangler.json"; do
+    if [[ -f "${secret_file}" ]]; then
+      chmod 600 "${secret_file}" 2>/dev/null || true
+    fi
+  done
+}
+restrict_secret_files "$(cd "${script_dir}/.." && pwd)"
 project_root="$(cd "${script_dir}/.." && pwd)"
 cd "${project_root}"
 
@@ -28,6 +40,6 @@ fi
 
 # Seed the local D1 database in the background. It waits for the dev server to
 # become ready before applying migrations, and never blocks server startup.
-node --experimental-sqlite "${script_dir}/apply-local-d1-migrations.mjs" &
+(node --experimental-sqlite "${script_dir}/apply-local-d1-migrations.mjs"; restrict_secret_files "${project_root}") &
 
 exec npm run dev
