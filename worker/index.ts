@@ -87,8 +87,14 @@ const worker = {
       return new Response(null, { status: 204, headers: agentCorsHeaders() });
     }
 
-    const response = await handler.fetch(request, env, ctx);
-    return withSecurityHeaders(response, url.pathname);
+    // Nonce por petición. Vinext lee el nonce de la CSP de la PETICIÓN y lo
+    // pone en los scripts que genera. Se sobrescribe cualquier CSP que venga
+    // del cliente para que el nonce sea siempre el nuestro.
+    const nonce = createCspNonce();
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("Content-Security-Policy", contentSecurityPolicy(nonce));
+    const response = await handler.fetch(new Request(request, { headers: requestHeaders }), env, ctx);
+    return withSecurityHeaders(response, url.pathname, nonce);
   },
 };
 
@@ -110,23 +116,24 @@ async function mutationRateLimited(request: Request, pathname: string): Promise<
   }
 }
 
-function withSecurityHeaders(response: Response, pathname: string): Response {
-    const headers = new Headers(response.headers);
-    headers.set("X-Content-Type-Options", "nosniff");
-    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-    headers.set("X-Frame-Options", "DENY");
-    headers.set("Permissions-Policy", "camera=(), geolocation=(), payment=()");
-    headers.set("Cross-Origin-Opener-Policy", "same-origin");
-    headers.set("X-Permitted-Cross-Domain-Policies", "none");
-    // Las respuestas no deben poder incrustarse desde otro origen.
-    // Las rutas públicas del agente conservan su CORS propio.
-    if (!isPublicAgentPath(pathname)) headers.set("Cross-Origin-Resource-Policy", "same-origin");
-    // CSP. script-src keeps 'unsafe-inline' because Vinext streams inline RSC
-    // scripts without a nonce; jsdelivr + wasm-unsafe-eval are only for the
-    // in-browser Whisper fallback used when server transcription is unavailable.
-    headers.set("Content-Security-Policy", [
+function createCspNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary);
+}
+
+// script-src ya no lleva 'unsafe-inline': cada respuesta HTML recibe un nonce
+// nuevo y Vinext y el layout lo ponen en sus scripts inline. Las respuestas
+// tempranas (403, 413, 429) no llevan nonce porque no incluyen scripts.
+// jsdelivr + wasm-unsafe-eval siguen solo para el respaldo de Whisper en el navegador.
+const SCRIPT_SRC_BASE = "script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net";
+function contentSecurityPolicy(nonce: string): string {
+  const nonceSource = nonce ? ` 'nonce-${nonce}'` : "";
+  return [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net",
+      SCRIPT_SRC_BASE.replace("script-src 'self'", "script-src 'self'" + nonceSource),
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' data: https://fonts.gstatic.com",
       "img-src 'self' data: blob:",
@@ -137,7 +144,21 @@ function withSecurityHeaders(response: Response, pathname: string): Response {
       "base-uri 'self'",
       "form-action 'self'",
       "frame-ancestors 'none'",
-    ].join("; "));
+    ].join("; ");
+}
+
+function withSecurityHeaders(response: Response, pathname: string, nonce = ""): Response {
+    const headers = new Headers(response.headers);
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    headers.set("X-Frame-Options", "DENY");
+    headers.set("Permissions-Policy", "camera=(), geolocation=(), payment=()");
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    headers.set("X-Permitted-Cross-Domain-Policies", "none");
+    // Las respuestas no deben poder incrustarse desde otro origen.
+    // Las rutas públicas del agente conservan su CORS propio.
+    if (!isPublicAgentPath(pathname)) headers.set("Cross-Origin-Resource-Policy", "same-origin");
+    headers.set("Content-Security-Policy", contentSecurityPolicy(nonce));
     if (isPublicAgentPath(pathname)) {
       for (const [key, value] of Object.entries(agentCorsHeaders())) headers.set(key, value);
     }
