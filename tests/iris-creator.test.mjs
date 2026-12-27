@@ -115,9 +115,10 @@ test("approved agents propose code/tests that still need human approval and neve
   assert.ok(approved.agent.permissions.includes("propose_tests"));
 });
 
-test("model registry reports Muse/OpenAI honestly and does not invent live readiness", () => {
+test("model registry reports Grok/OpenAI honestly and does not invent live readiness", () => {
   const report = buildModelCoordinationReport({ ELEVENLABS_API_KEY: "sk_test" }, "es");
-  const muse = report.coordinators.find(item => item.id === "muse");
+  const muse = report.coordinators.find(item => item.id === "grok");
+  assert.equal(report.coordinators.some(item => item.id === "muse"), false);
   const eleven = report.coordinators.find(item => item.id === "elevenlabs");
   const openai = report.coordinators.find(item => item.id === "openai");
   assert.equal(muse?.status, "missing");

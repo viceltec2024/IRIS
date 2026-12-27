@@ -6,7 +6,7 @@ const SECRET_PATTERNS = [
   /\bsk-[a-zA-Z0-9]{16,}\b/g,
   /\bsk_(?:live|test)_[a-zA-Z0-9]{16,}\b/g,
   /\bLLM\|[^\s"']{8,}\b/g,
-  /\b(OPENAI|ELEVENLABS|MODEL|MUSE|STRIPE)_API_KEY\s*[:=]\s*["']?[^"'\s]+/gi,
+  /\b(OPENAI|ELEVENLABS|MODEL|MUSE|XAI|GROK|ANTHROPIC|STRIPE)_API_KEY\s*[:=]\s*["']?[^"'\s]+/gi,
 ];
 
 export function containsPossibleSecret(value: string) {
@@ -36,8 +36,8 @@ export function assertNoSecretsInPayload(payload: unknown, label = "payload") {
 export function maskSecretPresence(value: string | undefined | null) {
   const trimmed = String(value || "").trim();
   if (!trimmed) return { configured: false as const, hint: null as string | null };
-  const hint = trimmed.length <= 8 ? `${trimmed.slice(0, 2)}…` : `${trimmed.slice(0, 4)}…${trimmed.slice(-2)}`;
-  return { configured: true as const, hint };
+  // Solo presencia. Un prefijo o sufijo de la clave sigue siendo material secreto.
+  return { configured: true as const, hint: null };
 }
 
 export async function sha256Hex(value: string) {

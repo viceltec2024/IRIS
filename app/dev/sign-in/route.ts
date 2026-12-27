@@ -15,8 +15,14 @@ export async function GET(request: Request): Promise<Response> {
 
   const url = new URL(request.url);
   const returnTo = safeDevReturnPath(url.searchParams.get("return_to"));
-  const requestedEmail = url.searchParams.get("email");
-  const email = (requestedEmail?.trim() || devDefaultEmail()).toLowerCase();
+  // El acceso local entra siempre como el propietario local configurado.
+  // Antes, ?email= permitía elegir cualquier cuenta (incluida una ADMIN ya
+  // existente) sin credencial.
+  const requestedEmail = url.searchParams.get("email")?.trim().toLowerCase();
+  if (requestedEmail && requestedEmail !== devDefaultEmail()) {
+    return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  const email = devDefaultEmail();
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return new Response("Invalid email", { status: 400 });

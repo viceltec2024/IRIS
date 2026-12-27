@@ -63,9 +63,9 @@ function MissionGraph({ mission, providers, es }: { mission: MissionRecord | nul
     const context = canvas?.getContext("2d");
     if (!canvas || !context) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const edges: Array<[string, string]> = [["mision", "core"], ["core", "openai"], ["core", "muse"], ["core", "voice"], ["mision", "mem"], ["core", "nucleo"], ["nucleo", "guardian"], ["guardian", "audit"], ["mision", "guardian"], ["mem", "audit"]];
+    const edges: Array<[string, string]> = [["mision", "core"], ["core", "openai"], ["core", "grok"], ["core", "voice"], ["mision", "mem"], ["core", "nucleo"], ["nucleo", "guardian"], ["guardian", "audit"], ["mision", "guardian"], ["mem", "audit"]];
     const base = [
-      ["mision", .74, .2], ["core", .56, .3], ["openai", .36, .14], ["muse", .17, .28], ["voice", .86, .07],
+      ["mision", .74, .2], ["core", .56, .3], ["openai", .36, .14], ["grok", .17, .28], ["voice", .86, .07],
       ["mem", .76, .44], ["nucleo", .56, .58], ["guardian", .32, .72], ["audit", .72, .86],
     ] as const;
     const gauss = () => Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(6.283 * Math.random());
@@ -97,7 +97,7 @@ function MissionGraph({ mission, providers, es }: { mission: MissionRecord | nul
         mision: [es ? "Misión" : "Mission", current ? ((es ? STATUS_ES : STATUS_EN)[current.status] || current.status) : (es ? "en espera" : "idle"), live ? 1 : 0],
         core: ["Core", list.some(item => item.id !== "local" && item.configured) ? (es ? "con claves" : "keys set") : (es ? "sin claves" : "no keys"), live ? 1 : 0],
         openai: ["OpenAI", providerSub("openai"), provider("openai") && live ? .5 : 0],
-        muse: ["Muse", providerSub("muse"), provider("muse") && live ? .5 : 0],
+        grok: ["Grok", providerSub("grok"), provider("grok") && live ? .5 : 0],
         voice: ["ElevenLabs", provider("elevenlabs") ? providerSub("elevenlabs") : (es ? "voz del navegador" : "browser voice"), live ? .5 : 0],
         mem: [es ? "Memoria" : "Memory", "append-only", live ? 1 : 0],
         nucleo: ["IRIS", es ? "núcleo · no se automodifica" : "core · no self-modify", live ? 1 : 0],

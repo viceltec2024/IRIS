@@ -11,7 +11,7 @@ const AGENT_STEP_LABELS: Record<string, { es: string; en: string }> = {
   get_security_overview: { es: "Revisé el estado de seguridad", en: "Reviewed security overview" },
   list_active_alerts: { es: "Revisé las alertas activas", en: "Checked active alerts" },
   get_device_details: { es: "Revisé la telemetría del dispositivo", en: "Reviewed device telemetry" },
-  muse_edit: { es: "Muse editó el texto", en: "Muse edited the text" },
+  local_edit: { es: "Preparé un borrador local", en: "Prepared a local draft" },
   lookup_wikipedia: { es: "Consulté Wikipedia", en: "Looked up Wikipedia" },
 };
 
@@ -26,13 +26,25 @@ type RecognitionConstructor = new () => RecognitionInstance;
 const welcomeMessage = (language: Language, userName: string, section = "operations"): ChatMessage => ({ role: "assistant", content: language === "es"
   ? section === "market"
     ? `Hola, ${userName}. Soy IRIS. Estoy conectada a la bolsa en vivo: veo precios, te enseño el gráfico y te digo las lecturas más limpias. Pregúntame por un ticker o por las mejores opciones.`
-    : `Hola, ${userName}. Soy IRIS. Pregúntame por tu Mac, un tema de Wikipedia, o dime “edita” / “reescribe” para que Muse te ayude con el texto.`
+    : `Hola, ${userName}. Soy IRIS. Pregúntame por tu Mac, un tema de Wikipedia, o dime “edita” / “reescribe” y te preparo un borrador del texto.`
   : section === "market"
     ? `Hi, ${userName}. I'm IRIS. I am connected to the live market: I see prices, teach the chart, and give you the cleanest readings. Ask me for a ticker or the best options.`
-    : `Hi, ${userName}. I'm IRIS. Ask about your Mac, a Wikipedia topic, or say “edit” / “rewrite” so Muse can help with the wording.` });
+    : `Hi, ${userName}. I'm IRIS. Ask about your Mac, a Wikipedia topic, or say “edit” / “rewrite” and I will prepare a draft of the text.` });
 
 export default function AskIrisPanel({ section, selectedIncident, userName, language }: { section: string; selectedIncident: IncidentContext; incidents: IncidentContext[]; devices: DeviceContext[]; userRole: string; userName: string; language: Language }) {
   const [open, setOpen] = useState(true);
+  const [chatPinned, setChatPinned] = useState(false);
+  const closeForNarrowRef = useRef<() => void>(() => {});
+  const narrowArmed = useRef(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 800px)");
+    const apply = () => {
+      if (!media.matches) return;
+      closeForNarrowRef.current();
+    };
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMessage(language, userName, section)]);
   const [welcomeKey, setWelcomeKey] = useState(`${language}:${userName}:${section}`);
   const nextWelcomeKey = `${language}:${userName}:${section}`;
@@ -419,6 +431,19 @@ export default function AskIrisPanel({ section, selectedIncident, userName, lang
   }
 
   function stopVoice() { queuedSpeechRef.current = null; browserStopRef.current?.(); browserStopRef.current = null; stopSpeechEnginePlayback(); stopSpeechKeepAlive(); voiceRequestRef.current?.abort(); voiceRequestRef.current = null; audioRef.current?.pause(); audioRef.current = null; if (audioUrlRef.current) { URL.revokeObjectURL(audioUrlRef.current); audioUrlRef.current = null; } if ("speechSynthesis" in window) window.speechSynthesis.cancel(); speakingRef.current = false; setSpeaking(false); setVoiceLoading(false); }
+  useEffect(() => {
+    closeForNarrowRef.current = () => {
+      closeVoiceStage();
+      stopVoice();
+      setFullScreen(false);
+      setChatPinned(false);
+      setOpen(false);
+    };
+    if (!narrowArmed.current) {
+      narrowArmed.current = true;
+      if (window.matchMedia("(max-width: 800px)").matches) closeForNarrowRef.current();
+    }
+  });
 
   async function sendMessage(text = input) {
     const clean = text.trim();
@@ -720,13 +745,13 @@ export default function AskIrisPanel({ section, selectedIncident, userName, lang
   }
   startListeningRef.current = startListening;
 
-  if (!open) return <button className="iris-chat-launcher" onClick={() => setOpen(true)}><ChatCircleDots weight="fill" /><span>Ask IRIS</span><i /></button>;
+  if (!open) return <button className="iris-chat-launcher" onClick={() => { setChatPinned(true); setOpen(true); }}><ChatCircleDots weight="fill" /><span>Ask IRIS</span><i /></button>;
 
-  return <aside className={`iris-chat ${voiceStage ? "voice-open" : ""}${fullScreen ? " full-screen" : ""}`} aria-label="Ask IRIS assistant" onPointerDown={event => connectVoice(event)}>
+  return <aside className={`iris-chat${chatPinned ? " iris-chat-user" : ""} ${voiceStage ? "voice-open" : ""}${fullScreen ? " full-screen" : ""}`} aria-label="Ask IRIS assistant" onPointerDown={event => connectVoice(event)}>
     <header>
       <button onClick={() => setFullScreen(value => !value)} aria-label={fullScreen ? (language === "es" ? "Salir de pantalla completa" : "Exit full screen") : (language === "es" ? "Pantalla completa" : "Full screen")} title={fullScreen ? (language === "es" ? "Salir de pantalla completa" : "Exit full screen") : (language === "es" ? "Pantalla completa" : "Full screen")}>{fullScreen ? <CornersIn /> : <CornersOut />}</button>
       <button onClick={onSpeakerClick} aria-label={speaking || voiceLoading ? (language === "es" ? "Silenciar a IRIS" : "Mute IRIS") : (language === "es" ? "Conectar la voz de IRIS" : "Connect IRIS voice")} title={speaking || voiceLoading ? (language === "es" ? "Silenciar" : "Mute") : (language === "es" ? "Conectar voz" : "Connect voice")}>{autoSpeak ? <SpeakerHigh /> : <SpeakerSlash />}</button>
-      <button onClick={() => { setFullScreen(false); closeVoiceStage(); stopVoice(); setOpen(false); }} aria-label="Close Ask IRIS"><X /></button>
+      <button onClick={() => { setFullScreen(false); closeVoiceStage(); stopVoice(); setChatPinned(false); setOpen(false); }} aria-label="Close Ask IRIS"><X /></button>
     </header>
     {voiceStage ? <IrisVoiceStage language={language} mode={voiceMode} transcript={liveTranscript} answer={spokenAnswer} hearing={hearing} level={voiceEnergy} expanded={fullScreen} /> : null}
     <div className="iris-chat-messages" ref={listRef} aria-live="polite">{messages.map((message, index) => <article className={message.role} key={`${message.role}-${index}`}><span>{message.role === "assistant" ? "IRIS" : (language === "es" ? "TÚ" : "YOU")}</span><p>{message.content}</p>{message.role === "assistant" && message.steps?.length ? <ul className="iris-chat-steps">{message.steps.map((step, stepIndex) => <li className={step.ok ? "ok" : "fail"} key={`${step.tool}-${stepIndex}`}>{AGENT_STEP_LABELS[step.tool]?.[language === "en" ? "en" : "es"] || step.tool}</li>)}</ul> : null}</article>)}{loading && <article className="assistant thinking"><span>IRIS</span><p><i /><i /><i /></p></article>}</div>

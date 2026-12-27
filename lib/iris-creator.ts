@@ -572,7 +572,8 @@ export function approveCreatedAgent(state: CreatorDeskState, agentId: string, ac
   };
 }
 
-export function rejectCreatedAgent(state: CreatorDeskState, agentId: string, now = new Date().toISOString()) {
+export function rejectCreatedAgent(state: CreatorDeskState, agentId: string, now = new Date().toISOString(), expectedRevision?: number) {
+  assertCreatorRevision(state, expectedRevision);
   const agent = state.agents.find(item => item.id === agentId);
   if (!agent) throw new Error("Agent not found");
   if (agent.status !== "awaiting_approval") throw new Error("Agent is not awaiting approval");
@@ -588,7 +589,8 @@ export function rejectCreatedAgent(state: CreatorDeskState, agentId: string, now
   };
 }
 
-export function pauseCreatedAgent(state: CreatorDeskState, agentId: string, now = new Date().toISOString()) {
+export function pauseCreatedAgent(state: CreatorDeskState, agentId: string, now = new Date().toISOString(), expectedRevision?: number) {
+  assertCreatorRevision(state, expectedRevision);
   const agent = state.agents.find(item => item.id === agentId);
   if (!agent) throw new Error("Agent not found");
   if (agent.status !== "approved") throw new Error("Only approved agents can be paused");

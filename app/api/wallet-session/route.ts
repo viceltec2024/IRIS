@@ -1,3 +1,4 @@
+import { crossSiteReadSideEffect } from "../../../lib/iris-origin";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { provisionIrisUser } from "../../../lib/authz";
 import { getDb } from "../../../db";
@@ -5,6 +6,7 @@ import { appSettings } from "../../../db/schema";
 import { eq } from "drizzle-orm";
 import { devAuthEnabled } from "../../dev-auth";
 import { BASE_MAINNET_CHAIN_ID, isEvmAddress, isWalletProvider, normalizeEvmAddress, parseWalletSessionValue, serializeWalletSessionValue } from "../../../lib/iris-chain";
+import { requireStepUp } from "../../../lib/iris-step-up";
 
 export const dynamic = "force-dynamic";
 
@@ -21,16 +23,19 @@ function sessionPayload(address: string, mode: "watch" | "metamask" | "robinhood
   return { connected: true, mode, provider: mode, address, chainId: BASE_MAINNET_CHAIN_ID };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await currentUser();
   if (!user || user.status !== "ACTIVE") return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const stepUp = await requireStepUp(user.email);
+  if (stepUp) return stepUp;
 
   const key = `${WALLET_KEY}:${user.email}`;
   const [row] = await getDb().select().from(appSettings).where(eq(appSettings.key, key)).limit(1);
   const stored = row ? parseWalletSessionValue(row.value) : null;
   if (stored) return Response.json(sessionPayload(stored.address, stored.mode));
 
-  if (devAuthEnabled() && isEvmAddress(DEFAULT_LOCAL_WALLET)) {
+  // Un GET desde otro sitio no guarda la billetera local de observación.
+  if (devAuthEnabled() && isEvmAddress(DEFAULT_LOCAL_WALLET) && !crossSiteReadSideEffect(request)) {
     const now = new Date().toISOString();
     const value = serializeWalletSessionValue(DEFAULT_LOCAL_WALLET, "watch");
     await getDb().insert(appSettings).values({ key, value, updatedBy: user.email, updatedAt: now }).onConflictDoUpdate({
@@ -45,6 +50,8 @@ export async function GET() {
 export async function POST(request: Request) {
   const user = await currentUser();
   if (!user || user.status !== "ACTIVE") return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const stepUp = await requireStepUp(user.email);
+  if (stepUp) return stepUp;
 
   const body = await request.json().catch(() => ({})) as { action?: string; address?: string; mode?: string };
   const key = `${WALLET_KEY}:${user.email}`;

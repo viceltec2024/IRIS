@@ -59,22 +59,74 @@ export function isIdentityQuestion(question: string) {
   return IDENTITY.test(question);
 }
 
+const TOPIC_AFTER_TALK = /\b(?:h[áa]blame|hablame|plat[ií]came|platicame|cu[eé]ntame|cuentame)\s+(?:un poco\s+)?(?:de|del|sobre|acerca de)\s+(?!ti\b|t[uú]\b|usted\b|ustedes\b|vos\b|iris\b|contigo\b)\S+/i;
+
 export function isConversationStart(question: string) {
   const trimmed = question.trim();
+  // "háblame de la luna" asks about a topic; it is not a request to chat.
+  if (TOPIC_AFTER_TALK.test(trimmed)) return false;
   if (CONVERSATION.test(trimmed)) return true;
   if (!/^(?:hola|hello|hi|buenas|hey)\b/i.test(trimmed)) return false;
   return !/\b(qu[eé]|c[oó]mo|who|what|where|why|cu[aá]nto|expl[ií]ca)\b/i.test(trimmed);
 }
 
+const LEAD_IN_PATTERNS: RegExp[] = [
+  /^(?:oye|hey|ok|okay|hola|escucha|buenas)\s+iris\b\s*/i,
+  /^iris\b\s*/i,
+  /^(?:por favor|please)\s+/i,
+  /^(?:me\s+)?(?:puedes|podr[ií]as|podrias|puede)\s+(?:decir(?:me)?|explicar(?:me)?|contar(?:me)?|hablar(?:me)?|buscar(?:me)?)\s+/i,
+  /^(?:can|could|would)\s+you\s+(?:please\s+)?(?:tell|explain|talk\s+to)\s+(?:me\s+)?/i,
+  /^(?:quiero|quisiera|me gustar[ií]a|necesito)\s+(?:saber|que me (?:hables|cuentes|expliques|digas))\s+/i,
+  /^(?:i\s+want\s+to\s+know|i'?d\s+like\s+to\s+know)\s+/i,
+  /^(?:h[áa]blame|hablame|plat[ií]came|platicame)\s+/i,
+  /^(?:talk\s+to\s+me|tell\s+me)\s+/i,
+  /^(?:qu[eé]\s+sabes|que\s+sabes|qu[eé]\s+conoces|sabes\s+algo)\s+/i,
+  /^(?:what\s+do\s+you\s+know)\s+/i,
+  /^(?:busca(?:r|me)?|b[úu]scame|investiga|search(?:\s+for)?|look\s+up)\s+/i,
+  /^(?:informaci[oó]n|info|datos|detalles)\s+/i,
+  /^(?:information|details)\s+/i,
+  /^(?:dime|expl[ií]came|expl[ií]ca|explica|cu[eé]ntame|cuentame|explain)\s+/i,
+  /^(?:para\s+qu[eé]\s+sirve(?:n)?)\s+/i,
+  /^(?:qu[eé]\s+significa|qu[eé]\s+son|qu[eé]\s+es|qu[eé]\s+fue|cu[aá]les\s+son|cu[aá]l\s+es|qui[eé]nes\s+son|qui[eé]n\s+fue|qui[eé]n\s+es|c[oó]mo\s+funciona(?:n)?|c[oó]mo\s+se|d[oó]nde\s+est[aá](?:n)?|cu[aá]ndo\s+(?:fue|naci[oó]|se)|por\s+qu[eé]|what\s+are|what\s+is|what's|who\s+was|who\s+are|who\s+is|how\s+does|how\s+do|how\s+to|where\s+is|why\s+is|why\s+are|why\s+do|why\s+does|qu[eé])\s+/i,
+  /^(?:about|of)\s+/i,
+];
+const CONNECTOR = /^(?:acerca\s+de|sobre|de|del|el|la|los|las|un|una|unos|unas|the|a|an)\s+/i;
+const TRAILING_POLITE = /\s+(?:por\s+favor|please|gracias|thanks|thank\s+you)$/i;
+
 export function extractSearchTopic(question: string) {
-  let topic = question.trim().replace(/[¿?¡!.,;:]/g, " ").replace(/\s+/g, " ").trim();
-  topic = topic.replace(/^(?:oye|hey|ok|okay|hola|escucha)\s+iris\s+/i, "");
-  topic = topic.replace(/^iris\s+/i, "");
-  topic = topic.replace(/^(?:por favor|please|dime|expl[ií]came|explica|cu[eé]ntame|cuentame|tell me(?: about)?|explain)\s+/i, "");
-  topic = topic.replace(/^(?:para qu[eé] sirve(?:n)?)\s+/i, "");
-  topic = topic.replace(/^(?:qu[eé] significa|qu[eé] son|qu[eé] es|cu[aá]les son|cu[aá]l es|qui[eé]nes son|qui[eé]n fue|qui[eé]n es|c[oó]mo funciona|c[oó]mo se|d[oó]nde est[aá]|por qu[eé]|what are|what is|who was|who are|who is|how does|how do|how to|where is|why is|why do|qu[eé])\s+/i, "");
-  topic = topic.replace(/^(?:el|la|los|las|un|una|the|a|an|de|del|sobre|acerca de|about|of)\s+/i, "");
+  const original = question.trim().replace(/[¿?¡!.,;:"“”]/g, " ").replace(/\s+/g, " ").trim();
+  let topic = original;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const before = topic;
+    topic = topic.replace(TRAILING_POLITE, "").trim();
+    for (const pattern of LEAD_IN_PATTERNS) topic = topic.replace(pattern, "").trim();
+    // Drop leading articles/connectors only while a topic remains.
+    let next = topic.replace(CONNECTOR, "").trim();
+    while (next && next !== topic) {
+      topic = next;
+      next = topic.replace(CONNECTOR, "").trim();
+    }
+    if (topic === before) break;
+  }
+  topic = topic.replace(/^(?:algo|something)\s+(?:de|del|sobre|acerca de|about)\s+(?=\S)/i, "").trim() || topic;
+  if (!topic) topic = original;
   return topic.replace(/\s+/g, " ").trim().slice(0, 140);
+}
+
+export function isWhyQuestion(question: string) {
+  return /^\s*¿?\s*(?:(?:oye|hey|iris|ok)\s+)*(?:por\s*qu[eé]|why)(?![\p{L}])/iu.test(question);
+}
+
+const GENERIC_ADDRESS = /^(?:owner|admin|administrator|administrador|user|usuario|local|test|guest|invitado|root|iris|operador|operator|me|yo)$/i;
+
+/** Name IRIS may address the person by, or "" when it is only a role or an email local-part such as "owner". */
+export function addressName(value: string) {
+  const raw = (value || "").trim();
+  if (!raw) return "";
+  const first = raw.split(/[\s@]/)[0] || "";
+  if (!first || GENERIC_ADDRESS.test(first)) return "";
+  if (/\d/.test(first)) return "";
+  return first;
 }
 
 function applyMath(left: number, op: string, right: number) {

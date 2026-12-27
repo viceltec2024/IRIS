@@ -1,0 +1,9 @@
+IP geolocation data file: dbip-country-lite-2026-12.csv.gz
+Source: DB-IP IP to Country Lite
+https://db-ip.com/db/download/ip-to-country-lite
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Attribution required: IP Geolocation by DB-IP (https://db-ip.com)
+
+IRIS uses this file only to map a public IP to a country centroid.
+It does not add jitter and it does not invent events.

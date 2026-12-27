@@ -5,8 +5,9 @@ import { parseWalletSessionValue } from "./iris-chain.ts";
 import { parseJsonRecord, reportedDeviceStatus } from "./iris-device-view.ts";
 import { liveWorkers } from "./iris-live-soc.ts";
 import { activeLessons, emptyMemoryStore, parseMemoryStore, searchMemory, type MemoryRecord } from "./iris-memory.ts";
+import { brainContextNote, brainStatusAnswer, isBrainQuestion, searchBrainMemories } from "./iris-brain.ts";
+import { loadBrainSnapshot } from "./iris-brain-store.ts";
 import { irisMindAnswer } from "./iris-mind.ts";
-import { isMuseConfigured } from "./iris-muse.ts";
 import { briefingFromBoard, extractTicker, fetchLiveTape, fetchMarketChart, isMarketQuestion, marketAnswer } from "./iris-market.ts";
 import { loadOrgDeskValue } from "./iris-org-store.ts";
 import { parsePurchaseDesk } from "./iris-purchases.ts";
@@ -101,10 +102,18 @@ export async function resolveIrisAsk(input: {
     marketLive: true,
     auditCount: 1,
     pendingPurchases,
-    museReady: isMuseConfigured(),
     language: input.language,
   });
   const question = [...input.messages].reverse().find(message => message.role === "user")?.content || "";
+  const brain = await loadBrainSnapshot();
+  if (isBrainQuestion(question)) {
+    return {
+      answer: brainStatusAnswer(brain, input.language),
+      source: "brain" as const,
+      model: "iris-brain",
+      ticker: "",
+    };
+  }
   const approvedLessons = activeLessons(memoryStore);
   const relatedMemory = searchMemory(memoryStore, question, 4);
   const analystInput = {
@@ -154,8 +163,10 @@ export async function resolveIrisAsk(input: {
   }
 
   const mind = await irisMindAnswer(analystInput);
+  const brainHits = searchBrainMemories(brain, question, 3);
+  const brainNote = brainContextNote(brainHits, input.language);
   return {
-    answer: mind.answer,
+    answer: brainNote ? `${mind.answer}\n\n${brainNote}` : mind.answer,
     source: mind.source,
     model: mind.source === "world" ? "iris-world" : "iris-local-analyst",
     ticker: "",
